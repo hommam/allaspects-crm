@@ -681,6 +681,16 @@ main #v-settings #f-set input::placeholder,main #v-settings #f-set textarea::pla
         <label for="ml-reply">Client replies go to <small style="font-weight:400;color:#3a463d">(leave empty to use your normal email)</small></label><input id="ml-reply" type="email" autocomplete="off" placeholder="reply@reply.yourbusiness.com.au">
         <div class="acts" style="margin-top:12px;justify-content:flex-start;gap:8px;flex-wrap:wrap"><button type="button" class="btn p s" id="ml-save">Save</button><button type="button" class="btn g s" id="ml-try" style="color:#17241a;background:#eef3ea;border:1px solid #b9c6b3">Send me a test email</button></div>
       </div></div>
+      <div id="xero-box" hidden><div class="bar"><h2>Xero</h2></div><div class="card sec mlbox" style="padding:14px;color:#17241a;background:#fff">
+        <p id="xr-st" style="margin:0 0 10px;color:#17241a;font-size:14.5px;line-height:1.45"></p>
+        <div id="xr-map" hidden>
+          <label for="xr-sales">Sales account for invoices</label><select id="xr-sales"></select>
+          <label for="xr-transfer">Direct transfers are paid into</label><select id="xr-transfer"></select>
+          <label for="xr-cash">Cash payments are paid into</label><select id="xr-cash"></select>
+        </div>
+        <div class="acts" style="margin-top:12px;justify-content:flex-start;gap:8px;flex-wrap:wrap"><button type="button" class="btn p s" id="xr-connect">Connect to Xero</button><button type="button" class="btn p s" id="xr-save" hidden>Save accounts</button><button type="button" class="btn g s" id="xr-sync" hidden style="color:#17241a;background:#eef3ea;border:1px solid #b9c6b3">Copy to Xero now</button><button type="button" class="btn g s" id="xr-off" hidden style="color:#17241a;background:#eef3ea;border:1px solid #b9c6b3">Disconnect</button></div>
+        <p id="xr-msg" style="margin:10px 0 0;font-size:14px;color:#3a463d" hidden></p>
+      </div></div>
       <div class="bar"><h2>Backup</h2></div>
       <div class="card sec" style="padding:14px;color:#17241a"><p style="margin:0 0 10px;color:#3f4d42;font-size:14px">Download everything in the CRM as one file, or load a backup file into this CRM.</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn p s" id="bk-save">Download backup</button><label class="btn g s" for="bk-file" style="cursor:pointer">Import backup</label><input type="file" id="bk-file" accept="application/json,.json" hidden></div><p class="note" id="bk-msg" style="color:#17241a;margin:10px 0 0"></p></div>
       <div class="bar"><h2>Tech mode</h2></div>

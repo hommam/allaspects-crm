@@ -12,3 +12,6 @@ verify_jwt = false
 
 [functions.crm-web]
 verify_jwt = false
+
+[functions.crm-xero]
+verify_jwt = false
