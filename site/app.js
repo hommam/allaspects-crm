@@ -2085,7 +2085,10 @@ function openConv(id,ch){
   if(view!=='inbox')location.hash='inbox';else rInbox();
   $('inbox').classList.add('open');setChan(chan);
 }
-function setChan(c){chan=c;document.querySelectorAll('[data-chan]').forEach(b=>{if(b.closest('.seg'))b.setAttribute('aria-pressed',b.dataset.chan===c)});$('ib-subj').hidden=c!=='email';
+/* blank subject on a reply: carry on the last email subject in this conversation (theirs or ours) */
+function lastSubj(cid){let b=null;for(const a of S.acts)if(a.contactId===cid&&a.type==='email'&&(a.subject||'').trim()&&(!b||(a.ts||0)>(b.ts||0)))b=a;if(!b)return '';const t=b.subject.trim().replace(/^\[TEST\]\s*/i,'');return (/^re:/i.test(t)?t:'Re: '+t).slice(0,240)}
+function subjHint(){const el=$('ib-subj');if(!el)return;const l=inboxC?lastSubj(inboxC):'';el.placeholder=l?'Subject (blank = '+l+')':'Subject'}
+function setChan(c){chan=c;subjHint();document.querySelectorAll('[data-chan]').forEach(b=>{if(b.closest('.seg'))b.setAttribute('aria-pressed',b.dataset.chan===c)});$('ib-subj').hidden=c!=='email';
   $('ib-tpl').innerHTML='<option value="">Use a template…</option>'+tpls().map(t=>`<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('');compUpdate()}
 function compUpdate(){
   const c=cById(inboxC);if(!c)return;const b=$('ib-body').value;
@@ -2105,8 +2108,8 @@ $('ib-tpl').addEventListener('change',()=>{const t=tpls().find(x=>x.id===$('ib-t
 $('ib-in').addEventListener('click',async()=>{const c=cById(inboxC);const body=$('ib-body').value.trim();if(!c||!body)return;
   $('ib-body').value='';$('ib-subj').value='';compUpdate();await put('acts',{type:chan,contactId:c.id,text:body,ts:Date.now(),dir:'in'})});
 $('ib-log').addEventListener('click',async()=>{const c=cById(inboxC);const body=$('ib-body').value.trim();if(!c||!body||dndStop(c))return;
-  const o={type:chan,contactId:c.id,text:body,ts:Date.now(),dir:'out'};if(chan==='email')o.subject=$('ib-subj').value.trim();
-  $('ib-body').value='';$('ib-subj').value='';compUpdate();await put('acts',o);put('contacts',{...c,lastTouch:Date.now()});alertBar((chan==='sms'?'Text':'Email')+' sent to '+c.name)});
+  const o={type:chan,contactId:c.id,text:body,ts:Date.now(),dir:'out'};if(chan==='email')o.subject=$('ib-subj').value.trim()||lastSubj(c.id);
+  $('ib-body').value='';$('ib-subj').value='';compUpdate();await put('acts',o);subjHint();put('contacts',{...c,lastTouch:Date.now()});alertBar((chan==='sms'?'Text':'Email')+' sent to '+c.name)});
 
 /* ---------- marketing: automations ---------- */
 const hrTxt=h=>(h%12||12)+(h<12?'am':'pm');
