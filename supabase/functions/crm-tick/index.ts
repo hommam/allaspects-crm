@@ -429,7 +429,7 @@ async function nightlyBackup(sb, force) {
   try {
     const docs = [];
     for (let from = 0; ; from += 1000) { const { data, error } = await sb.from('docs').select('col,id,data,updated_at').order('col').order('id').range(from, from + 999); if (error) throw new Error(error.message); docs.push(...(data || [])); if (!data || data.length < 1000) break; }
-    const { data: staff, error: e2 } = await sb.from('staff').select('user_id,email,role,member_id,active'); if (e2) throw new Error(e2.message);
+    const { data: staff, error: e2 } = await sb.from('staff').select('user_id,email,role,member_id,active'); if (e2) throw new Error('could not read the staff logins list (' + e2.message + ')');
     const body = JSON.stringify({ made: new Date().toISOString(), day: today, docs, staff: staff || [] });
     const mk = await sb.storage.createBucket(BACKUP_BUCKET, { public: false });
     if (mk.error && !/exist/i.test(mk.error.message || '')) throw new Error('could not make the backup folder: ' + mk.error.message);
