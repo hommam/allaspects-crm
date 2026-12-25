@@ -426,7 +426,18 @@ async function tick(sb) {
 
 /* ---------- nightly backup: every record saved to a private storage folder, last 30 nights kept ---------- */
 const BACKUP_BUCKET = 'crm-backups', BACKUP_KEEP = 30;
-async function nightlyBackup(sb, force) {
+async function gz(text) { const cs = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip')); const buf = new Uint8Array(await new Response(cs).arrayBuffer()); let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); return { b64: btoa(bin), bytes: buf.length }; }
+async function mailBackup(sb, day, body, rows) {
+  const key = Deno.env.get('RESEND_API_KEY') || ''; if (!key) return 'weekly email copy not sent: no email service key';
+  const main = (await getDoc(sb, 'settings', 'main')) || {}, cfg = (await getDoc(sb, 'settings', 'mail')) || {};
+  const to = cleanAddr(main.email), from = cleanAddr(cfg.from) || to; if (!to) return 'weekly email copy not sent: no business email address in Settings';
+  const z = await gz(body); if (z.bytes > 20 * 1024 * 1024) return 'weekly email copy not sent: the backup is too big to email (' + Math.round(z.bytes / 1048576) + ' MB)';
+  const biz = String(main.biz || 'CRM').replace(/[<>"\r\n]/g, '');
+  const text = 'This is the weekly copy of your CRM backup, kept outside the database in case it is ever needed.\n\nDate: ' + day + '\nRecords: ' + rows + '\n\nYou do not need to do anything with it. Keep this email. The attached file holds every client, job, quote and invoice record. Uploaded photos, videos and PDFs are not included.';
+  const r = await resendPost(key, { from: biz + ' CRM <' + from + '>', to: [to], subject: 'CRM backup ' + day + ' (' + rows + ' records)', text, attachments: [{ filename: 'crm-backup-' + day + '.json.gz', content: z.b64 }] }, 'crm-backup-' + day);
+  return r.ok ? '' : 'weekly email copy not sent: ' + (r.error || 'email service problem');
+}
+async function nightlyBackup(sb, force, forceMail) {
   const p = {}; new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false }).formatToParts(new Date()).forEach((x) => p[x.type] = x.value);
   const today = p.year + '-' + p.month + '-' + p.day, hour = +p.hour % 24;
   const st = (await getDoc(sb, 'settings', 'backup')) || {};
@@ -449,7 +460,12 @@ async function nightlyBackup(sb, force) {
     const old = ((ls.data || []).map((f) => f.name).filter((n) => /^\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().reverse()).slice(BACKUP_KEEP);
     if (old.length) await sb.storage.from(BACKUP_BUCKET).remove(old);
     const kept = Math.min(BACKUP_KEEP, (ls.data || []).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f.name)).length);
-    const out = { last: today, at: Date.now(), rows: docs.length, bytes: body.length, kept, ok: true };
+    const out = { last: today, at: Date.now(), rows: docs.length, bytes: body.length, kept, ok: true, mailedAt: st.mailedAt || 0, mailNote: st.mailNote || '' };
+    // once a week a copy also goes to the owner's own email, so a backup exists outside this database
+    if (forceMail || Date.now() - (st.mailedAt || 0) > 6.5 * 86400000) {
+      try { const m = await mailBackup(sb, today, body, docs.length); if (m) out.mailNote = m; else { out.mailedAt = Date.now(); out.mailNote = ''; } }
+      catch (e) { out.mailNote = String((e && e.message) || e).slice(0, 160); }
+    }
     await putDoc(sb, 'settings', 'backup', out);
     return out;
   } catch (e) {
@@ -466,10 +482,10 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get('SUPABASE_URL'), key, { auth: { persistSession: false, autoRefreshToken: false } });
   let only = '';
   try { only = String(((await req.json()) || {}).only || ''); } catch (_e) { /* empty body */ }
-  const t = only === 'send' || only === 'backup' ? { status: 200, body: { ok: true } } : await tick(sb);
+  const t = only === 'send' || only === 'backup' || only === 'backupmail' ? { status: 200, body: { ok: true } } : await tick(sb);
   let mail;
   try { mail = await sendMail(sb); } catch (e) { mail = { error: String((e && e.message) || e).slice(0, 200) }; }
   let backup = null;
-  try { backup = await nightlyBackup(sb, only === 'backup'); } catch (e) { backup = { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }
+  try { backup = await nightlyBackup(sb, only === 'backup' || only === 'backupmail', only === 'backupmail'); } catch (e) { backup = { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }
   return json({ ...t.body, mail, backup }, t.status);
 });

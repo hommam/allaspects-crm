@@ -1,6 +1,6 @@
 const fs=require('fs');const src=fs.readFileSync('handler.ts','utf8');
 const g=src.match(/async function getDoc[^\n]*\n/)[0],pd=src.match(/async function putDoc[^\n]*\n/)[0];const a=src.indexOf('const BACKUP_BUCKET'),b=src.indexOf('Deno.serve');
-const m={exports:{}};new Function('module','Blob',g+pd+src.slice(a,b)+'\nmodule.exports={nightlyBackup};')(m,Blob);
+const m={exports:{}};const sent=[];let mailOk=true;const cleanAddr=x=>String(x||'').trim();const resendPost=async(k,p,i)=>{sent.push({p,i});return mailOk?{ok:true}:{ok:false,error:'service down'}};new Function('module','Blob','Deno','cleanAddr','resendPost',g+pd+src.slice(a,b)+'\nmodule.exports={nightlyBackup};')(m,Blob,{env:{get:k=>k==='RESEND_API_KEY'?'k':''}},cleanAddr,resendPost);
 let fails=0;const ok=(n,c,x)=>{if(!c)fails++;console.log(c?'ok  ':'FAIL',n,c?'':JSON.stringify(x))};
 function mk(n,opt={}){const docs=[];for(let i=0;i<n;i++)docs.push({col:'contacts',id:'c'+String(i).padStart(5,'0'),data:{name:'N'+i},updated_at:'x'});const files=new Map(opt.files||[]);let bucket=!!opt.bucket;
  const sb={files,from(t){if(t==='staff')return {select(){return Promise.resolve({data:[{user_id:'u1',email:'o@x',role:'owner',member_id:null,active:true}],error:null})}};
@@ -21,4 +21,12 @@ const get=(d,id)=>d.find(x=>x.col==='settings'&&x.id===id)?.data;
  t=mk(5,{corrupt:true});r=await nightlyBackup(t.sb,true);ok('a copy that does not read back correctly is reported',r.ok===false&&/does not match/.test(r.error),r);
  t=mk(5,{noBucket:true});r=await nightlyBackup(t.sb,true);ok('cannot make folder: reported',r.ok===false&&/backup folder/.test(r.error),r);
  r=await nightlyBackup(t.sb,false);ok('after a failure it waits 30 minutes before retrying',r===null);
+ // weekly emailed copy
+ const zlib=require('zlib');sent.length=0;t=mk(300);t.docs.push({col:'settings',id:'main',data:{biz:'All Aspects Landscapes',email:'harry@x.com.au'}});r=await nightlyBackup(t.sb,true);
+ const at=sent[0]&&sent[0].p.attachments[0];const un=at?JSON.parse(zlib.gunzipSync(Buffer.from(at.content,'base64')).toString()):null;
+ ok('first backup emails a copy to the business address',sent.length===1&&sent[0].p.to[0]==='harry@x.com.au'&&/crm-backup-\d{4}-\d{2}-\d{2}\.json\.gz/.test(at.filename)&&get(t.docs,'backup').mailedAt>0,sent[0]&&sent[0].p.subject);
+ ok('the emailed file unzips to the full backup',un&&un.docs.length===r.rows&&un.staff.length===1);
+ const bk=get(t.docs,'backup');bk.last='2000-01-01';r=await nightlyBackup(t.sb,true);ok('next night: saved again but not emailed again within the week',r.ok&&sent.length===1);
+ const b2=get(t.docs,'backup');b2.mailedAt=Date.now()-7*86400000;r=await nightlyBackup(t.sb,true);ok('a week later it emails again',sent.length===2);
+ mailOk=false;const b3=get(t.docs,'backup');b3.mailedAt=0;r=await nightlyBackup(t.sb,true);ok('email failure is shown, backup itself still counts as saved',r.ok&&/weekly email copy not sent: service down/.test(get(t.docs,'backup').mailNote),get(t.docs,'backup'));
  console.log(fails?fails+' FAILED':'ALL PASS')})();
