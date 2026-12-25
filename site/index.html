@@ -681,7 +681,7 @@ main #v-settings #f-set input::placeholder,main #v-settings #f-set textarea::pla
         <label for="ml-reply">Client replies go to <small style="font-weight:400;color:#3a463d">(leave empty to use your normal email)</small></label><input id="ml-reply" type="email" autocomplete="off" placeholder="reply@reply.yourbusiness.com.au">
         <div class="acts" style="margin-top:12px;justify-content:flex-start;gap:8px;flex-wrap:wrap"><button type="button" class="btn p s" id="ml-save">Save</button><button type="button" class="btn g s" id="ml-try" style="color:#17241a;background:#eef3ea;border:1px solid #b9c6b3">Send me a test email</button></div>
       </div></div>
-      <div id="xero-box" hidden><div class="bar"><h2>Xero</h2></div><div class="card sec mlbox" style="padding:14px;color:#17241a;background:#fff">
+      <style>#xero-box [hidden],#xero-box[hidden]{display:none!important}#xero-box select{color:#17241a;background:#fff}</style><div id="xero-box" hidden><div class="bar"><h2>Xero</h2></div><div class="card sec mlbox" style="padding:14px;color:#17241a;background:#fff">
         <p id="xr-st" style="margin:0 0 10px;color:#17241a;font-size:14.5px;line-height:1.45"></p>
         <div id="xr-map" hidden>
           <label for="xr-sales">Sales account for invoices</label><select id="xr-sales"></select>
