@@ -2321,7 +2321,13 @@ async function srvStatus(){const box=$('srv-box');if(!box)return;if(TECH||!windo
   else if(sv&&sv.at)t='<b>The server has stopped checking.</b> Its last check was '+agoS(sv.at)+'. Until it is back, automations only run while your CRM is open.';
   else t='<b>Running on this device only.</b> Automations are checked while your CRM is open. Server automations are not set up yet.';
   if(sv&&sv.lastError&&(!sv.at||(sv.lastErrorAt||0)>sv.at-600000))t+='<br><span style="color:#8a1c13;font-weight:600">Last server problem ('+agoS(sv.lastErrorAt||n)+'): '+esc(sv.lastError)+'</span>';
+  try{const k=await db.doc('settings/backup').get(),bk=k?.exists?k.data():null;
+    if(bk&&bk.last)t+='<br><b>Backups:</b> last saved '+agoS(bk.at||n)+' ('+(bk.rows||0)+' records, '+(bk.kept||1)+' night'+((bk.kept||1)===1?'':'s')+' kept).';
+    else if(sv&&sv.at)t+='<br><b>Backups:</b> none saved yet. The first one is made overnight.';
+    if(bk&&bk.ok===false&&bk.error)t+='<br><span style="color:#8a1c13;font-weight:600">Last backup problem: '+esc(bk.error)+'</span>'}catch(e){}
+  if(window.aalHost?.version)t+='<br><span style="color:#3a463d">Version: '+esc(window.aalHost.version)+'</span>';
   setHTML($('srv-st'),t)}
+window.addEventListener('aal-version',()=>{try{srvStatus()}catch(e){}});
 function rSettings(){techWho();srvStatus();mailBox();
   const s=S.settings;
   if(!setFilled){$('s-biz').value=s.biz||'';$('s-abn').value=s.abn||'';$('s-bphone').value=s.phone||'';$('s-bemail').value=s.email||'';$('s-baddr').value=s.address||'';$('s-gst').checked=s.gst!==false;$('s-terms').value=s.terms??14;$('s-pay').value=s.payinfo||'';$('s-review').value=s.reviewUrl||'';$('s-web').value=s.website??'https://allaspectslandscape.com.au/';$('s-area').value=s.area??DEF_AREA;$('s-color').value=/^#[0-9a-f]{6}$/i.test(s.color||'')&&!['#3b5bdb','#1a7f4b','#2e8b3a','#14412a','#17241a'].includes(s.color.toLowerCase())?s.color:'#1f3326';setFilled=true}
