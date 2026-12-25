@@ -952,7 +952,7 @@ async function mailBox(){const box=$('mail-box');if(!box)return;if(TECH||!window
   if(MAIL.replyTo){const li=st?.lastIn;t+='<br><b>Replies:</b> come into the CRM Inbox, with a copy to your email.'+(li?' Last one '+esc(new Date(li.at).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))+' from '+esc(li.from||'')+(li.kept?'.':' (not added: '+esc(li.why||'')+').'):' None received yet.')}
   else t+='<br><b>Replies:</b> go to your normal email, not the CRM Inbox.';
   setHTML($('ml-st'),t)}
-let XR_ACC=null,XR_ST=null;
+let XR_ACC=null,XR_ST=null,XR_RET=null;try{const q=new URLSearchParams(location.search);if(q.get('xero')){XR_RET={ok:q.get('xero')==='ok',m:(q.get('m')||'').slice(0,300)};history.replaceState(null,'',location.pathname+location.hash)}}catch(e){}
 const xrMsg=(t,bad)=>{const m=$('xr-msg');m.hidden=!t;m.textContent=t||'';m.style.color=bad?'#8a1c13':'#12411c';m.style.fontWeight=bad?'600':'400'};
 async function xeroBox(){const box=$('xero-box');if(!box)return;const H=window.aalHost;if(TECH||!H||H.role!=='owner'||!H.xero||!db){box.hidden=true;return}box.hidden=false;
   let st=null;try{const a=await db.doc('settings/xero').get();st=a?.exists?a.data():null}catch(e){}XR_ST=st;
@@ -964,6 +964,7 @@ async function xeroBox(){const box=$('xero-box');if(!box)return;const H=window.a
   else{t='<b>Connected to '+esc(st.org||'Xero')+'.</b> Invoices are copied when you send them, and payments when you mark them paid.'+(st.lastSync?' Last copied '+ago(st.lastSync)+'.':' Nothing copied yet.')+' '+(st.pushed||0)+' invoice'+((st.pushed||0)===1?'':'s')+' and '+(st.paid||0)+' payment'+((st.paid||0)===1?'':'s')+' so far.';
     if(st.waiting)t+=' '+st.waiting+' waiting.';if(st.problems)t+='<br><span style="color:#8a1c13;font-weight:600">'+st.problems+' invoice'+(st.problems===1?'':'s')+' could not be copied. Open '+(st.problems===1?'it':'them')+' in Payment to see why.</span>'}
   if(on&&st.lastError&&!need)t+='<br><span style="color:#8a1c13;font-weight:600">'+esc(st.lastError)+'</span>';
+  if(XR_RET){xrMsg(XR_RET.m||(XR_RET.ok?'Xero is connected.':'Xero was not connected.'),!XR_RET.ok);XR_RET=null}
   setHTML($('xr-st'),t);$('xr-connect').textContent=need?'Reconnect to Xero':on?'Connect a different organisation':'Connect to Xero';$('xr-connect').hidden=on&&!need&&mapped;$('xr-off').hidden=!on;$('xr-sync').hidden=!(on&&!need&&mapped);
   const showMap=on&&!need;$('xr-map').hidden=!showMap;$('xr-save').hidden=!showMap;
   if(showMap&&!XR_ACC&&!box.dataset.loading){box.dataset.loading='1';try{XR_ACC=await H.xero('accounts')}catch(e){xrMsg(e.message||'Couldn’t read your Xero accounts.',true)}delete box.dataset.loading}
