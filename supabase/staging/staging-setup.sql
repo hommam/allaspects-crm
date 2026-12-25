@@ -4,7 +4,7 @@ create table if not exists public.staff (
   email     text,
   role      text not null default 'pending'
             check (role in ('owner','va','sales','tech','crew','trial','pending')),
-  member_id text,                       -- links the login to the employee record in the CRM
+  member_id text,
   active    boolean not null default true,
   created_at timestamptz not null default now()
 );
@@ -197,6 +197,7 @@ create schema if not exists crm_private;
 revoke all on schema crm_private from public, anon, authenticated;
 create table if not exists crm_private.tick (id int primary key default 1 check (id = 1), key text not null);
 revoke all on crm_private.tick from public, anon, authenticated;
+alter table crm_private.tick enable row level security;
 insert into crm_private.tick (id, key)
   values (1, replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''))
   on conflict (id) do nothing;
@@ -245,4 +246,4 @@ drop trigger if exists crm_mail_kick on public.docs;
 create trigger crm_mail_kick after insert or update on public.docs
   for each row execute function crm_private.mail_kick();
 
-select key as "Copy this into the secret CRM_TICK_KEY" from crm_private.tick where id = 1;
+select key as "CRM_TICK_KEY" from crm_private.tick where id = 1;
