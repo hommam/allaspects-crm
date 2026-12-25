@@ -1,0 +1,386 @@
+// @ts-nocheck
+// All Aspects CRM: runs the CRM's automations on the server every minute.
+// Paste this whole file as the code of an Edge Function named crm-tick.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+
+const TZ = 'Australia/Sydney';
+
+/* ---------- Sydney clock: the CRM code reads "local" time, the server runs in UTC ---------- */
+function makeClock(nowFn) {
+  const RD = Date;
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+  const cache = new Map();
+  const offMin = (t) => {
+    if (!(t === t)) return 0;
+    const k = Math.floor(t / 900000);
+    let o = cache.get(k);
+    if (o === undefined) {
+      const p = {};
+      for (const x of fmt.formatToParts(new RD(k * 900000))) p[x.type] = +x.value;
+      o = Math.round((RD.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - k * 900000) / 60000);
+      if (cache.size > 5000) cache.clear();
+      cache.set(k, o);
+    }
+    return o;
+  };
+  const wallToUtc = (y, m, d, h, mi, s, ms) => {
+    const w = RD.UTC(y, m, d, h, mi, s, ms);
+    if (!(w === w)) return NaN;
+    const o1 = offMin(w - 86400000), o2 = offMin(w + 86400000);
+    if (o1 === o2) return w - o1 * 60000;
+    const t1 = w - o1 * 60000, t2 = w - o2 * 60000;
+    const v1 = offMin(t1) === o1, v2 = offMin(t2) === o2;
+    if (v1 && v2) return Math.min(t1, t2);
+    if (v1) return t1;
+    if (v2) return t2;
+    return t1;
+  };
+  const LOCAL = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d)(?:\.(\d{1,3}))?)?$/;
+  const num = (v) => (v === undefined ? undefined : Number(v));
+  class SD extends RD {
+    constructor(...a) {
+      if (a.length === 0) super(nowFn ? nowFn() : RD.now());
+      else if (a.length === 1) {
+        const v = a[0];
+        const m = typeof v === 'string' ? v.match(LOCAL) : null;
+        if (m) super(wallToUtc(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0), +((m[7] || '0') + '00').slice(0, 3)));
+        else super(v instanceof RD ? v.getTime() : v);
+      } else {
+        let y = Number(a[0]);
+        if (y >= 0 && y <= 99) y += 1900;
+        super(wallToUtc(y, Number(a[1]), a[2] === undefined ? 1 : Number(a[2]), num(a[3]) || 0, num(a[4]) || 0, num(a[5]) || 0, num(a[6]) || 0));
+      }
+    }
+    _w() { const t = super.getTime(); return new RD(t + offMin(t) * 60000); }
+    getFullYear() { return this._w().getUTCFullYear(); }
+    getMonth() { return this._w().getUTCMonth(); }
+    getDate() { return this._w().getUTCDate(); }
+    getDay() { return this._w().getUTCDay(); }
+    getHours() { return this._w().getUTCHours(); }
+    getMinutes() { return this._w().getUTCMinutes(); }
+    getSeconds() { return this._w().getUTCSeconds(); }
+    getMilliseconds() { return this._w().getUTCMilliseconds(); }
+    getTimezoneOffset() { const t = super.getTime(); return t === t ? -offMin(t) : NaN; }
+    _set(fn) {
+      const t0 = super.getTime();
+      if (!(t0 === t0)) return NaN;
+      const w = this._w();
+      fn(w);
+      const t = wallToUtc(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate(), w.getUTCHours(), w.getUTCMinutes(), w.getUTCSeconds(), w.getUTCMilliseconds());
+      super.setTime(t);
+      return t;
+    }
+    setFullYear(...a) { return this._set((w) => w.setUTCFullYear(...a)); }
+    setMonth(...a) { return this._set((w) => w.setUTCMonth(...a)); }
+    setDate(...a) { return this._set((w) => w.setUTCDate(...a)); }
+    setHours(...a) { return this._set((w) => w.setUTCHours(...a)); }
+    setMinutes(...a) { return this._set((w) => w.setUTCMinutes(...a)); }
+    setSeconds(...a) { return this._set((w) => w.setUTCSeconds(...a)); }
+    setMilliseconds(...a) { return this._set((w) => w.setUTCMilliseconds(...a)); }
+    toLocaleDateString(l, o) { return super.toLocaleDateString(l, { timeZone: TZ, ...(o || {}) }); }
+    toLocaleTimeString(l, o) { return super.toLocaleTimeString(l, { timeZone: TZ, ...(o || {}) }); }
+    toLocaleString(l, o) { return super.toLocaleString(l, { timeZone: TZ, ...(o || {}) }); }
+  }
+  SD.now = () => (nowFn ? nowFn() : RD.now());
+  SD.UTC = RD.UTC;
+  SD.parse = (v) => new SD(v).getTime();
+  const RI = Intl;
+  const I2 = Object.create(RI);
+  I2.DateTimeFormat = function (l, o) { return new RI.DateTimeFormat(l, { timeZone: TZ, ...(o || {}) }); };
+  I2.DateTimeFormat.supportedLocalesOf = RI.DateTimeFormat.supportedLocalesOf;
+  return { Date: SD, Intl: I2 };
+}
+
+/* ---------- a screen that isn't there: every element quietly accepts whatever the page does to it ---------- */
+function makeEl() {
+  const FALSE = new Set(['hidden', 'open', 'checked', 'disabled', 'isConnected', 'indeterminate', 'selected', 'paused', 'onLine']);
+  const TEXT = new Set(['value', 'textContent', 'innerHTML', 'innerText', 'className', 'id', 'src', 'href', 'name', 'type', 'tagName', 'placeholder', 'title']);
+  const NULLS = new Set(['parentElement', 'parentNode', 'nextElementSibling', 'previousElementSibling', 'firstChild', 'lastChild', 'firstElementChild', 'lastElementChild', 'offsetParent', 'activeElement', 'then', 'selectedOptions']);
+  const classList = { add() {}, remove() {}, toggle() { return false; }, contains() { return false; }, replace() {} };
+  const rect = { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
+  const make = () => {
+    const own = {};
+    const f = function () {};
+    const p = new Proxy(f, {
+      get(_t, k) {
+        if (k in own) return own[k];
+        if (typeof k === 'symbol') { if (k === Symbol.toPrimitive) return () => ''; if (k === Symbol.iterator) return function* () {}; return undefined; }
+        if (FALSE.has(k)) return false;
+        if (TEXT.has(k)) return '';
+        if (NULLS.has(k)) return k === 'selectedOptions' ? [] : null;
+        if (k === 'dataset' || k === 'style') return (own[k] = {});
+        if (k === 'classList') return classList;
+        if (k === 'children' || k === 'options' || k === 'files' || k === 'childNodes' || k === 'elements') return [];
+        if (k === 'length' || k === 'selectedIndex' || /^(scroll|client|offset)(Top|Left|Width|Height)$/.test(k)) return 0;
+        if (k === 'querySelectorAll' || k === 'getElementsByTagName' || k === 'getElementsByClassName') return () => [];
+        if (k === 'getBoundingClientRect') return () => rect;
+        if (k === 'getAttribute') return () => null;
+        if (k === 'hasAttribute' || k === 'matches' || k === 'contains' || k === 'reportValidity' || k === 'checkValidity') return () => false;
+        if (k === 'querySelector' || k === 'closest' || k === 'getElementById' || k === 'createElement' || k === 'cloneNode' || k === 'appendChild' || k === 'insertBefore' || k === 'createTextNode') return () => make();
+        return (own[k] = make());
+      },
+      set(_t, k, v) { own[k] = v; return true; },
+      has() { return true; },
+      apply() { return undefined; },
+    });
+    return p;
+  };
+  return make;
+}
+
+const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+
+/**
+ * Run one pass of the CRM's automations.
+ * src: the CRM's app.js text. rows: [{col,id,data}] every row of the docs table.
+ * save(col,id,data) and remove(col,id): write-through to the database (may be async).
+ */
+async function runTick({ src, rows, save, remove, origin, now, log }) {
+  const t0 = Date.now();
+  const say = log || (() => {});
+  if (typeof src !== 'string' || src.indexOf('window.__crm=') < 0 || src.indexOf('window.__SERVER') < 0) throw new Error('This copy of the CRM does not have the server hooks. Upload the latest CRM update first.');
+  const clock = makeClock(now ? () => now : null);
+  const make = makeEl();
+  const store = new Map();
+  const colMap = (c) => { let m = store.get(c); if (!m) { m = new Map(); store.set(c, m); } return m; };
+  for (const r of rows) colMap(r.col).set(r.id, r.data || {});
+  const subs = new Map(), docSubs = new Map();
+  const snapCol = (c) => ({ docs: [...colMap(c)].map(([id, data]) => ({ id, data: () => data })) });
+  const snapDoc = (c, id) => { const d = colMap(c).get(id); return { exists: d !== undefined, id, data: () => d }; };
+  const emit = (c, id) => {
+    if (!(c === 'settings' && id !== 'main')) for (const f of subs.get(c) || []) { try { f(snapCol(c)); } catch (e) { say('sub ' + c + ': ' + (e && e.message)); } }
+    for (const f of docSubs.get(c + '/' + id) || []) { try { f(snapDoc(c, id)); } catch (e) { say('docsub: ' + (e && e.message)); } }
+  };
+  const pending = new Set();
+  const stats = { saved: 0, removed: 0, byCol: {}, errors: [] };
+  const track = (p) => { pending.add(p); p.then(() => pending.delete(p), () => pending.delete(p)); return p; };
+  const bump = (c) => { stats.byCol[c] = (stats.byCol[c] || 0) + 1; };
+  const split = (path) => { const i = path.indexOf('/'); return [path.slice(0, i), path.slice(i + 1)]; };
+  const db = {
+    doc(path) {
+      const [c, id] = split(String(path));
+      return {
+        async get() { return snapDoc(c, id); },
+        set(v) { const d = clone(v) || {}; colMap(c).set(id, d); emit(c, id); stats.saved++; bump(c); return track(Promise.resolve().then(() => save(c, id, d)).catch((e) => { stats.errors.push('save ' + c + '/' + id + ': ' + (e && e.message)); throw e; })); },
+        update(v) { const old = colMap(c).get(id); if (old === undefined) return Promise.reject(new Error('missing ' + path)); const d = { ...old, ...clone(v) }; colMap(c).set(id, d); emit(c, id); stats.saved++; bump(c); return track(Promise.resolve().then(() => save(c, id, d)).catch((e) => { stats.errors.push('save ' + c + '/' + id + ': ' + (e && e.message)); throw e; })); },
+        delete() { const had = colMap(c).delete(id); if (had) emit(c, id); stats.removed++; return track(Promise.resolve().then(() => remove(c, id)).catch((e) => { stats.errors.push('remove ' + c + '/' + id + ': ' + (e && e.message)); throw e; })); },
+        onSnapshot(ok) { const k = c + '/' + id; if (!docSubs.has(k)) docSubs.set(k, []); docSubs.get(k).push(ok); Promise.resolve().then(() => ok(snapDoc(c, id))); return () => {}; },
+      };
+    },
+    collection(c) {
+      return {
+        onSnapshot(ok) { if (!subs.has(c)) subs.set(c, []); subs.get(c).push(ok); Promise.resolve().then(() => ok(snapCol(c))); return () => {}; },
+        doc(id) { return db.doc(c + '/' + id); },
+        async get() { return snapCol(c); },
+      };
+    },
+  };
+  const timers = new Set();
+  const sT = (f, ms, ...a) => { const h = setTimeout(() => { timers.delete(h); try { f(...a); } catch (e) { say('timer: ' + (e && e.message)); } }, ms); timers.add(h); return h; };
+  const cT = (h) => { timers.delete(h); clearTimeout(h); };
+  const site = origin || 'https://crm.allaspectslandscape.com.au';
+  const location = { hash: '#home', href: site + '/', origin: site, pathname: '/', search: '', reload() {}, replace() {}, assign() {} };
+  const localStorage = { getItem: (k) => (k === 'aal_dev' ? 'server' : null), setItem() {}, removeItem() {} };
+  const navigator = { userAgent: 'crm-server', onLine: true, clipboard: { writeText: async () => {} } };
+  const document = make();
+  const claude = { use: async (what) => { if (what === 'db') return db; throw new Error('not available on the server: ' + what); } };
+  const window = {
+    __SERVER: true, claude, aalHost: { role: 'owner', server: true }, location, localStorage, navigator, document,
+    addEventListener() {}, removeEventListener() {}, scrollTo() {}, scrollY: 0, innerWidth: 1280, innerHeight: 800,
+    matchMedia: () => ({ matches: false, addEventListener() {}, addListener() {} }), getComputedStyle: () => make(), requestAnimationFrame: () => 0, open() {}, print() {},
+  };
+  const cons = { log() {}, info() {}, debug() {}, warn: (...a) => say('warn: ' + a.map((x) => (x && x.message) || String(x)).join(' ')), error: (...a) => say('error: ' + a.map((x) => (x && x.message) || String(x)).join(' ')) };
+  const noFetch = () => Promise.reject(new Error('no network on the server runner'));
+  const names = ['Date', 'Intl', 'document', 'window', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'location', 'localStorage', 'navigator', 'addEventListener', 'claude', 'console', 'Option', 'qrcode', 'fetch', 'FileReader', 'File', 'confirm', 'alert', 'prompt', 'self'];
+  const vals = [clock.Date, clock.Intl, document, window, sT, cT, () => 0, () => {}, location, localStorage, navigator, () => {}, claude, cons, function () {}, undefined, noFetch, function () {}, function () {}, () => false, () => {}, () => null, window];
+  try {
+    new Function(...names, src)(...vals);
+    const crm = window.__crm;
+    if (!crm) throw new Error('CRM hooks did not load');
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    for (let i = 0; i < 200 && !crm.ready(); i++) await wait(10);
+    if (!crm.ready()) throw new Error('CRM data did not finish loading');
+    const settle = async () => { for (let quiet = 0, i = 0; quiet < 2 && i < 400; i++) { if (pending.size) { quiet = 0; await Promise.allSettled([...pending]); } else { quiet++; await wait(5); } } };
+    try { crm.sweep(); } catch (e) { stats.errors.push('sweep: ' + (e && e.message)); }
+    await settle();
+    await crm.runAutos();
+    try { await crm.tsRemind(); } catch (e) { stats.errors.push('tsRemind: ' + (e && e.message)); }
+    for (let quiet = 0, i = 0; quiet < 3 && i < 400; i++) { if (pending.size) { quiet = 0; await Promise.allSettled([...pending]); } else { quiet++; await wait(25); } }
+  } finally {
+    for (const h of timers) clearTimeout(h);
+    timers.clear();
+  }
+  return { ok: true, ms: Date.now() - t0, rows: rows.length, saved: stats.saved, removed: stats.removed, byCol: stats.byCol, errors: stats.errors };
+}
+
+
+/* ---------- Supabase Edge Function wrapper ---------- */
+const SITE = (Deno.env.get('CRM_SITE_URL') || 'https://crm.allaspectslandscape.com.au').replace(/\/+$/, '');
+let appCache = { src: '', at: 0 };
+async function appSrc() {
+  if (appCache.src && Date.now() - appCache.at < 5 * 60000) return appCache.src;
+  const r = await fetch(SITE + '/app.js?server=' + Math.floor(Date.now() / 300000));
+  if (!r.ok) throw new Error('Could not read the CRM code from ' + SITE + '/app.js (' + r.status + ')');
+  appCache = { src: await r.text(), at: Date.now() };
+  return appCache.src;
+}
+function adminKey() {
+  try {
+    const k = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
+    const pick = (v) => (typeof v === 'string' ? v : v && (v.api_key || v.key || v.value || v.secret));
+    const d = pick(k.default) || pick(Object.values(k)[0]);
+    if (d) return d;
+  } catch (_e) { /* fall through */ }
+  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+}
+const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json' } });
+
+
+/* ---------- real email sending (Resend) ---------- */
+const escH = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function mailHtml(text, biz) {
+  const body = escH(text).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, '<a href="$1" style="color:#1f6b2a">$1</a>').replace(/\r?\n/g, '<br>');
+  return '<!doctype html><html><body style="margin:0;padding:0;background:#ffffff">' +
+    '<div style="max-width:600px;margin:0 auto;padding:24px 20px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#17241a;background:#ffffff">' +
+    body + '</div></body></html>';
+}
+const cleanAddr = (a) => { const m = String(a || '').trim(); return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(m) ? m : ''; };
+async function getDoc(sb, col, id) { const { data } = await sb.from('docs').select('data').eq('col', col).eq('id', id).maybeSingle(); return (data && data.data) || null; }
+async function putDoc(sb, col, id, data) { const { error } = await sb.from('docs').upsert({ col, id, data, updated_at: new Date().toISOString() }, { onConflict: 'col,id' }); if (error) throw new Error(error.message); }
+async function resendPost(key, payload, idem) {
+  try {
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'Idempotency-Key': idem }, body: JSON.stringify(payload) });
+    let j = {}; try { j = await r.json(); } catch (_e) { /* no body */ }
+    if (r.ok && j.id) return { ok: true, id: j.id };
+    return { ok: false, retry: r.status === 429 || r.status >= 500, error: String(j.message || j.error || j.name || ('email service replied ' + r.status)).slice(0, 220) };
+  } catch (e) { return { ok: false, retry: true, error: 'could not reach the email service: ' + String((e && e.message) || e).slice(0, 160) }; }
+}
+async function sendMail(sb) {
+  const out = { sent: 0, test: 0, failed: 0, waiting: 0 };
+  const cfg = (await getDoc(sb, 'settings', 'mail')) || {};
+  const mode = cfg.mode === 'live' || cfg.mode === 'test' ? cfg.mode : 'off';
+  const req = await getDoc(sb, 'settings', 'mailtest');
+  const stat = (await getDoc(sb, 'settings', 'mailstat')) || {};
+  const wantTest = !!(req && req.at && (!stat.lastTest || stat.lastTest.reqAt !== req.at));
+  if (mode === 'off' && !wantTest) return { ...out, mode };
+  const main = (await getDoc(sb, 'settings', 'main')) || {};
+  const biz = String(main.biz || 'All Aspects Landscapes').replace(/[<>"\r\n]/g, '');
+  const from = cleanAddr(cfg.from) || cleanAddr(main.email);
+  const replyTo = cleanAddr(cfg.replyTo) || cleanAddr(main.email) || from;
+  const testTo = cleanAddr(cfg.testTo) || cleanAddr(main.email);
+  const key = Deno.env.get('RESEND_API_KEY') || '';
+  const now = Date.now();
+  let dirty = false;
+  const problem = (m) => { stat.lastError = m; stat.lastErrorAt = Date.now(); dirty = true; };
+  const setup = !key ? 'The email service key (RESEND_API_KEY) has not been added to the function yet.' : !from ? 'No "send from" email address is set.' : '';
+  if (wantTest) {
+    let r = { ok: false, error: setup || (!testTo ? 'No test address is set.' : '') };
+    if (!r.error) {
+      const text = 'This is a test email from your CRM.\n\nIf you are reading this, real email sending works.\n\nSent ' + new Date().toLocaleString('en-AU', { timeZone: 'Australia/Sydney' }) + ' Sydney time.';
+      r = await resendPost(key, { from: biz + ' <' + from + '>', to: [testTo], reply_to: replyTo, subject: 'Test email from your CRM', text, html: mailHtml(text, biz) }, 'crm-test-' + req.at);
+    }
+    stat.lastTest = { reqAt: req.at, at: Date.now(), ok: !!r.ok, to: testTo, from, error: r.ok ? '' : r.error };
+    dirty = true;
+  }
+  if (mode !== 'off') {
+    if (setup) problem(setup);
+    else if (mode === 'test' && !testTo) problem('Test mode is on but no test address is set.');
+    else {
+      const since = Number(cfg.since) || now;
+      const { data, error } = await sb.from('docs').select('col,id,data').eq('col', 'acts').gte('updated_at', new Date(now - 36 * 3600e3).toISOString());
+      if (error) throw new Error('reading emails to send: ' + error.message);
+      const due = (data || []).filter((r) => { const a = r.data || {}; const m = a.mail;
+        if (a.type !== 'email' || a.dir !== 'out' || !(a.ts >= since) || now - a.ts > 36 * 3600e3) return false;
+        return !m || (m.status === 'retry' && now - (m.at || 0) > 55000); }).sort((x, y) => x.data.ts - y.data.ts);
+      out.waiting = Math.max(0, due.length - 15);
+      for (const row of due.slice(0, 15)) {
+        const a = row.data; const tries = ((a.mail && a.mail.tries) || 0) + 1;
+        const c = a.contactId ? await getDoc(sb, 'contacts', a.contactId) : null;
+        const real = cleanAddr(c && c.email);
+        let res; let to = mode === 'test' ? testTo : real; const missing = [];
+        if (!c) res = { ok: false, error: 'the client record no longer exists' };
+        else if (!real) res = { ok: false, error: 'the client has no valid email address' };
+        else if (c.dnd) res = { ok: false, error: 'the client is marked do not contact' };
+        else {
+          const want = (a.attachments || (a.attachment ? [a.attachment] : [])).filter((x) => x && x.id).slice(0, 8);
+          const atts = []; let bytes = 0;
+          for (const x of want) {
+            const nm = String(x.name || 'attachment').replace(/[\\/:*?"<>|\r\n]/g, ' ').slice(0, 120);
+            try {
+              const { data: blob, error: de } = await sb.storage.from('crm-files').download(String(x.id));
+              if (de || !blob) throw new Error('missing');
+              const buf = new Uint8Array(await blob.arrayBuffer()); bytes += buf.length;
+              if (!buf.length || bytes > 18 * 1024 * 1024) throw new Error('too big');
+              let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+              atts.push({ filename: nm, content: btoa(bin) });
+            } catch (_e) { missing.push(nm); }
+          }
+          const subject = String(a.subject || ('Message from ' + biz)).replace(/[\r\n]+/g, ' ').slice(0, 240);
+          const text = String(a.text || '') + (mode === 'test' ? '\n\n(Test mode: this email was meant for ' + real + ' and was sent to you instead.)' : '');
+          const payload = { from: biz + ' <' + from + '>', to: [to], reply_to: replyTo, subject: (mode === 'test' ? '[TEST] ' : '') + subject, text, html: mailHtml(text, biz) };
+          if (atts.length) payload.attachments = atts;
+          res = await resendPost(key, payload, 'crm-' + row.id + '-' + mode);
+        }
+        const mail = res.ok ? { status: mode === 'test' ? 'test' : 'sent', id: res.id, at: Date.now(), to, tries, ...(missing.length ? { missing } : {}) }
+          : res.retry && tries < 3 ? { status: 'retry', at: Date.now(), tries, error: res.error }
+          : { status: 'failed', at: Date.now(), tries, error: res.error };
+        const fresh = await getDoc(sb, 'acts', row.id);
+        if (fresh) await putDoc(sb, 'acts', row.id, { ...fresh, mail });
+        if (res.ok) { if (mode === 'test') out.test++; else out.sent++; if (missing.length) problem('An email went without these files because they are not stored on the live CRM: ' + missing.join(', ')); } else if (mail.status === 'failed') { out.failed++; problem(res.error); } else out.waiting++;
+      }
+      if (out.sent || out.test) { stat.lastSentAt = Date.now(); dirty = true;  }
+    }
+  }
+  if (dirty) await putDoc(sb, 'settings', 'mailstat', { ...stat, at: Date.now() });
+  return { ...out, mode };
+}
+
+async function tick(sb) {
+  const stamp = async (o) => { try { await sb.from('docs').upsert({ col: 'settings', id: 'server', data: o, updated_at: new Date().toISOString() }, { onConflict: 'col,id' }); } catch (_e) { /* status only */ } };
+  const started = Date.now();
+  let prev = {};
+  try {
+    const { data: st } = await sb.from('docs').select('data').eq('col', 'settings').eq('id', 'server').maybeSingle();
+    prev = (st && st.data) || {};
+    if (prev.running && started - prev.running < 100000) return { status: 200, body: { ok: true, skipped: 'the previous run is still going' } };
+    await stamp({ ...prev, running: started });
+    const rows = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from('docs').select('col,id,data').order('col').order('id').range(from, from + 999);
+      if (error) throw new Error('reading data: ' + error.message);
+      rows.push(...data);
+      if (data.length < 1000) break;
+    }
+    const logs = [];
+    const res = await runTick({
+      src: await appSrc(),
+      rows: rows.filter((r) => !(r.col === 'settings' && r.id === 'server')),
+      origin: SITE,
+      log: (m) => { if (logs.length < 20) logs.push(String(m).slice(0, 200)); },
+      save: async (col, id, data) => { const { error } = await sb.from('docs').upsert({ col, id, data, updated_at: new Date().toISOString() }, { onConflict: 'col,id' }); if (error) throw new Error(error.message); },
+      remove: async (col, id) => { const { error } = await sb.from('docs').delete().eq('col', col).eq('id', id); if (error) throw new Error(error.message); },
+    });
+    const out = { ok: true, at: Date.now(), ms: Date.now() - started, rows: res.rows, saved: res.saved, removed: res.removed, byCol: res.byCol, errors: res.errors.slice(0, 10), logs };
+    await stamp({ ...out, running: 0, lastError: res.errors.length ? prev.lastError || null : null, lastErrorAt: prev.lastErrorAt || 0 });
+    return { status: 200, body: out };
+  } catch (e) {
+    const msg = String((e && e.message) || e).slice(0, 300);
+    await stamp({ ...prev, running: 0, ok: false, lastError: msg, lastErrorAt: Date.now() });
+    return { status: 500, body: { ok: false, error: msg } };
+  }
+}
+
+Deno.serve(async (req) => {
+  const want = Deno.env.get('CRM_TICK_KEY') || '';
+  if (!want || req.headers.get('x-crm-key') !== want) return json({ ok: false, error: 'not allowed' }, 401);
+  const key = adminKey();
+  if (!key) return json({ ok: false, error: 'no database key available to the function' }, 500);
+  const sb = createClient(Deno.env.get('SUPABASE_URL'), key, { auth: { persistSession: false, autoRefreshToken: false } });
+  let only = '';
+  try { only = String(((await req.json()) || {}).only || ''); } catch (_e) { /* empty body */ }
+  const t = only === 'send' ? { status: 200, body: { ok: true } } : await tick(sb);
+  let mail;
+  try { mail = await sendMail(sb); } catch (e) { mail = { error: String((e && e.message) || e).slice(0, 200) }; }
+  return json({ ...t.body, mail }, t.status);
+});

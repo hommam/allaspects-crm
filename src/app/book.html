@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Book your free on-site quote | All Aspects Landscapes</title>
+<style>
+:root{--ink:#17241a;--grey:#4a584d;--line:#d6ddd1;--brand:#1f3326;--lime:#4FB849}
+*{box-sizing:border-box}
+body{margin:0;background:#eef3ea;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+header{background:var(--brand);padding:14px 16px;display:flex;align-items:center;gap:12px}
+header img{height:40px;width:auto}
+header b{color:#fff;font-size:17px}
+.wrap{max-width:560px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px 18px;box-shadow:0 4px 20px #17382014}
+h1{font-size:22px;margin:0 0 4px;color:var(--ink)}
+p{margin:0 0 12px;color:var(--grey)}
+label{display:block;font-weight:700;font-size:14px;margin:14px 0 6px;color:var(--ink)}
+input,select{width:100%;font:inherit;color:var(--ink);background:#fff;border:1.5px solid #b9c6b3;border-radius:12px;padding:12px;min-height:48px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.opts button,.slots button{font:inherit;font-weight:700;color:var(--ink);background:#fff;border:1.5px solid #b9c6b3;border-radius:12px;padding:12px 8px;min-height:48px;cursor:pointer}
+.opts button[aria-pressed="true"],.slots button[aria-pressed="true"]{background:var(--brand);color:#fff;border-color:var(--brand)}
+.slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.day{font-weight:800;margin:16px 0 8px;color:var(--ink)}
+.go{display:block;width:100%;margin-top:18px;border:0;border-radius:999px;background:var(--lime);color:#0f2414;font:inherit;font-weight:800;font-size:17px;padding:15px;min-height:54px;cursor:pointer}
+.go:disabled{opacity:.55}
+.err{color:#b42318;font-weight:700;margin-top:10px}
+.ok{background:#e9f6e7;color:#1d512e;border-radius:14px;padding:14px 16px;font-weight:700;margin-bottom:12px}
+.eyebrow{display:inline-block;background:#e3f1e0;color:#1d512e;font-weight:800;font-size:13px;letter-spacing:.02em;border-radius:999px;padding:6px 12px;margin:0 0 12px}
+h1{line-height:1.2}.sub{color:#3a473d;font-size:16px;margin-bottom:6px}.big{color:#17241a;font-size:17px;font-weight:600}
+.qn{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#1f3326;color:#fff;font-size:13px;margin-right:8px;vertical-align:1px}
+label.opt small{font-weight:500;color:#4a584d}.photo{display:block;border:1.5px dashed #9db094;border-radius:12px;padding:14px;text-align:center;font-weight:700;color:#17241a;background:#f6f9f4;cursor:pointer;margin:0}
+.back{background:none;border:0;color:var(--brand);font:inherit;font-weight:700;padding:8px 0;cursor:pointer;margin-top:8px}
+</style>
+</head>
+<body>
+<header><img src="logo-white.png" alt="" onerror="this.remove()"><b>All Aspects Landscapes</b></header>
+<div class="wrap"><div class="card" id="app"><p>Loading…</p></div></div>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const mins=t=>{const[h,m]=String(t||'0:0').split(':').map(Number);return h*60+(m||0)};
+const hm=m=>pad(Math.floor(m/60))+':'+pad(m%60);
+const t12=t=>{const[h,m]=t.split(':').map(Number);return (h%12||12)+(m?':'+pad(m):'')+(h<12?'am':'pm')};
+const DEF_AREA='Chatswood, Mosman, Lane Cove, Willoughby, Artarmon, Naremburn, Castlecrag, Middle Cove, North Willoughby, Castle Cove, Roseville, Lindfield, Northbridge, Cammeray, Crows Nest, St Leonards, Greenwich, Riverview, Longueville, Lane Cove North, Lane Cove West, Neutral Bay, Cremorne, Cremorne Point, North Sydney, Wollstonecraft, Waverton, Killara';
+const cid0=new URLSearchParams(location.search).get('c')||(/^[A-Za-z0-9_-]{6,40}(?=&|$)/.exec(location.search.slice(1))||[''])[0]||null;
+let db,st={},c=null,team=[],bookings=[],A={},slot=null,photo=null,photoUp=null,noTimes=false;
+const once=col=>new Promise((ok,no)=>{let un;const t=setTimeout(()=>no(new Error('timeout')),15000);un=db.collection(col).onSnapshot(s=>{clearTimeout(t);try{un&&un()}catch(e){}ok(s.docs.map(d=>({id:d.id,...d.data()})))},e=>{clearTimeout(t);no(e)})});
+const suburbs=()=>[...new Set((st.area||DEF_AREA).split(/[,\n;]+/).map(x=>x.trim()).filter(x=>x&&!/^\d+$/.test(x)))].sort((a,b)=>a.localeCompare(b));
+const biz=()=>st.biz||'All Aspects Landscapes';
+function fail(t){$('app').innerHTML=`<h1>Sorry</h1><p>${esc(t)}</p>`}
+function opts(key,list){return `<div class="opts" data-key="${key}">${list.map(([v,l])=>`<button type="button" data-v="${v}" aria-pressed="${A[key]===v}">${esc(l)}</button>`).join('')}</div>`}
+function wire(){$('app').querySelectorAll('.opts').forEach(g=>g.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;A[g.dataset.key]=b.dataset.v;g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))}))}
+function form(err){
+  $('app').innerHTML=`<p class="eyebrow">North Shore homeowners with tall hedges</p><h1>Book your free on-site quote with Harry</h1><p class="sub">Takes 30 seconds. Fixed price, no obligation.</p>
+   <label for="f-sub"><span class="qn">1</span>Which suburb is the hedge in?</label><select id="f-sub"><option value="">Choose a suburb</option>${suburbs().map(s=>`<option${A.suburb===s?' selected':''}>${esc(s)}</option>`).join('')}<option value="other"${A.suburb==='other'?' selected':''}>Other</option></select>
+   <label><span class="qn">2</span>How tall is the hedge?</label>${opts('height',[['under3','Under 3m'],['3to5','3–5m'],['5plus','5m+'],['unsure','Not sure']])}
+   <label><span class="qn">3</span>What do you need?</label>${opts('job',[['trim','Trim'],['reduce','Reduce height'],['remove','Cut down to the ground'],['other','Other']])}
+   <label><span class="qn">4</span>Can you be home for the visit?</label>${opts('home',[['yes','Yes'],['no','No']])}
+   <label for="f-photo" class="opt">Photo of the hedge <small>(optional)</small></label><label class="photo" for="f-photo"><input id="f-photo" type="file" accept="image/*" hidden><span id="f-photolbl">${photo?'📷 '+esc(photo.name):'＋ Add a photo'}</span></label>
+   ${err?`<p class="err">${esc(err)}</p>`:''}
+   <button type="button" class="go" id="next">Next</button>`;
+  wire();$('f-sub').addEventListener('change',()=>{A.suburb=$('f-sub').value});
+  $('f-photo').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;photo=f;$('f-photolbl').textContent='📷 '+f.name});
+  $('next').addEventListener('click',()=>{A.suburb=$('f-sub').value;if(!A.suburb||!A.height||!A.job||!A.home)return form('Please answer all four questions.');route()});
+}
+const score=()=>A.height==='under3'?'red':(A.suburb==='other'||A.height==='unsure'||A.job==='other'||A.home==='no'?'yellow':'green');
+const HL={under3:'under 3m',['3to5']:'3–5m',['5plus']:'5m+',unsure:'not sure of height'},JL={trim:'trim',reduce:'reduce height',remove:'cut down to the ground',other:'other'};
+const address=()=>A.suburb==='other'?(A.street||c?.address||''):[A.street,A.suburb+' NSW'].filter(Boolean).join(', ');
+const why=()=>[A.suburb==='other'&&'suburb not on our list',A.height==='unsure'&&'not sure of height',A.job==='other'&&'needs something else',A.home==='no'&&'can’t be home'].filter(Boolean).join(', ');
+const need=()=>`Booking page: ${JL[A.job]}, ${HL[A.height]}, ${A.suburb==='other'?'other suburb':A.suburb}, ${A.home==='yes'?'can be home':'can’t be home'}`;
+const firstN=()=>(A.name||c?.name||'').split(' ')[0];
+function callWhen(){const p={};new Intl.DateTimeFormat('en-AU',{timeZone:'Australia/Sydney',weekday:'short',hour:'2-digit',hour12:false}).formatToParts(new Date()).forEach(x=>p[x.type]=x.value);const d=p.weekday,h=+p.hour%24,wk=!['Sat','Sun'].includes(d);
+  return wk&&h<16?'this afternoon':d==='Fri'||d==='Sat'?'on Monday afternoon':'tomorrow afternoon'}
+async function upPhoto(){if(!photo||photoUp)return photoUp;try{const a=await window.claude.use('assets');const up=await a.upload(new Blob([await photo.arrayBuffer()],{type:photo.type||'image/jpeg'}));photoUp={id:up.id,name:photo.name,ts:Date.now()}}catch(e){}return photoUp}
+async function saveLead(extra){const now=Date.now(),ph=await upPhoto();const base={address:address(),need:need(),score:score(),lq:{suburb:A.suburb,height:A.height,job:A.job,home:A.home}};
+  if(A.name)base.name=A.name;if(A.phone)base.phone=A.phone;if(A.email)base.email=A.email;if(!base.address)delete base.address;
+  if(ph)base.photos=[...((c&&c.photos)||[]),ph];
+  if(c){await db.doc('contacts/'+c.id).update({...base,...extra});Object.assign(c,base);return c.id}
+  const id=uid();await db.doc('contacts/'+id).set({...base,status:'lead',source:'website',created:now,stage:'new',stageAt:now,...extra});c={id,...base};return id}
+function details(kind,err){const need3=kind==='green';const has=k=>c&&c[k];
+  const f=(k,l,type,ac,ph)=>has(k)&&!A['_ask'+k]?'':`<label for="f-${k}">${l}</label><input id="f-${k}" type="${type}" autocomplete="${ac}"${type==='tel'?' inputmode="tel"':type==='email'?' inputmode="email"':''} placeholder="${ph||''}" value="${esc(A[k]||'')}">`;
+  const fields=f('name','Your name','text','name')+f('phone','Mobile','tel','tel')+(need3?f('email','Email','email','email')+`<label for="f-street">Street address of the hedge</label><input id="f-street" autocomplete="street-address" placeholder="e.g. 12 Smith St" value="${esc(A.street||'')}">`:'');
+  if(!fields&&!need3)return saveYellow();
+  $('app').innerHTML=(need3?`<div class="ok">${esc(slotLbl())}</div><h1>Last step: your details</h1><p class="sub">So Harry knows where to go and can confirm with you.</p>`:`<h1>Nearly done</h1><p class="sub">Where can Harry’s team reach you?</p>`)+fields+(err?`<p class="err">${esc(err)}</p>`:'')+`<button type="button" class="go" id="done">${need3?'Book my quote':'Send'}</button><button type="button" class="back" id="back">Back</button>`;
+  $('back').addEventListener('click',()=>need3?pick():form());
+  $('done').addEventListener('click',()=>{for(const k of ['name','phone','email','street']){const el=$('f-'+k);if(el)A[k]=el.value.trim()}
+    const nm=A.name||c?.name,pn=A.phone||c?.phone;if(!nm||String(pn||'').replace(/\D/g,'').length<8)return details(kind,'Please add your name and mobile number.');
+    if(need3&&!A.street)return details(kind,'Please add the street address so Harry can find the hedge.');
+    need3?book():saveYellow()})}
+async function saveYellow(nt){const noT=nt||noTimes;$('app').innerHTML='<p>One moment…</p>';
+  try{const now=Date.now(),id=await saveLead({score:'yellow'}),nm=A.name||c?.name||'A lead';
+    await db.doc('acts/'+uid()).set({type:'note',contactId:id,text:noT?'Booking page: no quote times free in the next 4 weeks – needs a call':'Booking page: needs a call ('+why()+')',ts:now,dir:'in'});
+    await db.doc('alerts/'+uid()).set({ts:now,text:noT?`${nm} tried to book a quote online but no times were free in the next 4 weeks`:`${nm} needs a call before booking: ${why()}`,contactId:id,read:false});
+    $('app').innerHTML=`<div class="ok">Thanks${firstN()?' '+esc(firstN()):''}!</div><h1>Harry’s team will call you ${esc(callWhen())}.</h1><p class="sub">Keep your phone handy. We’ll sort out the details and book your free quote on the call.</p>`;
+  }catch(e){details('yellow','Sorry, that didn’t go through. Please try again.')}}
+async function route(){const s=score();
+  if(s==='red'){$('app').innerHTML=`<div class="ok">Thanks!</div><p class="big">Hedges under 3m and properties outside our area are best handled by a local gardener or arborist. If anything changes, we’re here.</p>`;
+    if(c){try{const now=Date.now();await upPhoto();await db.doc('contacts/'+c.id).update({stage:'outside',stageAt:now,dnd:true,dndAuto:true,score:'red',lq:{suburb:A.suburb,height:A.height,job:A.job,home:A.home}});await db.doc('acts/'+uid()).set({type:'note',contactId:c.id,text:'Booking page: hedge under 3m – no quote booked',ts:now,dir:'in'})}catch(e){}}
+    return}
+  if(c&&(c.hd||c.dnd||['lost','outside'].includes(c.stage)))return comeback();
+  if(s==='yellow')return details('yellow');
+  pick()}
+async function comeback(){$('app').innerHTML='<p>One moment…</p>';
+  try{const now=Date.now(),ph=await upPhoto(),was=c.hd?'waiting on Harry’s decision':c.stage==='outside'?'Outside service area':c.stage==='lost'?'Lost':'Do not disturb',up={lq:{suburb:A.suburb,height:A.height,job:A.job,home:A.home}};if(ph)up.photos=[...(c.photos||[]),ph];
+    await db.doc('contacts/'+c.id).update(up);
+    await db.doc('acts/'+uid()).set({type:'note',contactId:c.id,text:'Booking page: came back through their link ('+need().replace('Booking page: ','')+'). No time offered because they are '+was,ts:now,dir:'in'});
+    await db.doc('alerts/'+uid()).set({ts:now,text:`${c.name||'A lead'} filled in the booking page again (${was}). No time was offered. Call them if you want the job`,contactId:c.id,read:false})}catch(e){}
+  $('app').innerHTML=`<div class="ok">Thanks${firstN()?' '+esc(firstN()):''}!</div><h1>Harry’s team will be in touch.</h1><p class="sub">We’ve got your details and will get back to you.</p>`}
+function freeSlots(){const out=[],now=new Date(),reps=team.filter(t=>t.role==='sales'&&!t.archived&&!/^alex\b/i.test(t.name||''));
+  for(let i=0;i<28&&out.length<3;i++){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+i),k=ymd(d),wd=(d.getDay()+6)%7,seen=new Set(),day=[];
+    for(const r of reps){const a=(r.avail||[])[wd];if(a&&!a.on)continue;const nm=(r.name||'').trim().toLowerCase(),me=team.filter(t=>t.id===r.id||(nm&&!t.archived&&(t.name||'').trim().toLowerCase()===nm)),ids=me.map(t=>t.id);if(me.some(t=>(t.timeOff||[]).some(x=>k>=x.from&&k<=(x.to||x.from))))continue;
+      const st0=a?mins(a.from):480,en0=a?mins(a.to):1020;
+      const busy=bookings.filter(b=>b.date===k&&b.time&&b.status!=='cancelled'&&b.status!=='noshow'&&(b.techs||[]).some(x=>ids.includes(x))).map(b=>[mins(b.time),mins(b.time)+(+b.dur||60)]);
+      for(let s=st0;s+50<=en0;s+=50){if(i===0&&s<now.getHours()*60+now.getMinutes()+60)continue;if(busy.some(([x,y])=>x<s+50&&y>s))continue;if(seen.has(s))continue;seen.add(s);day.push({date:k,time:hm(s),rep:r.id})}}
+    day.sort((a,b)=>a.time.localeCompare(b.time));if(day.length)out.push({date:k,label:d.toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'})+(i===0?' (today)':i===1?' (tomorrow)':''),slots:day})}
+  return out}
+const slotLbl=()=>new Date(slot.date+'T'+slot.time+':00').toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'})+' at '+t12(slot.time);
+function pick(err){const days=freeSlots();
+  if(!days.length)return (A.name||c?.name)&&(A.phone||c?.phone)?saveYellow(true):(noTimes=true,details('yellow'));
+  $('app').innerHTML=`<div class="ok">Great, that’s exactly what we do.</div><h1>Pick a time for your free quote</h1><p class="sub">Harry will walk you through the job and give you a fixed price on the spot. Please be home for the visit.</p>
+   ${days.map(d=>`<div class="day">${esc(d.label)}</div><div class="slots">${d.slots.map(s=>`<button type="button" data-d="${s.date}" data-t="${s.time}" data-r="${esc(s.rep)}" aria-pressed="${!!slot&&slot.date===s.date&&slot.time===s.time}">${esc(t12(s.time))}</button>`).join('')}</div>`).join('')}
+   ${err?`<p class="err">${esc(err)}</p>`:''}
+   <button type="button" class="go" id="book"${slot?'':' disabled'}>Next</button><button type="button" class="back" id="back">Back</button>`;
+  $('app').querySelectorAll('.slots button').forEach(b=>b.addEventListener('click',()=>{slot={date:b.dataset.d,time:b.dataset.t,rep:b.dataset.r};pick()}));
+  $('back').addEventListener('click',()=>{slot=null;form()});
+  $('book').addEventListener('click',()=>slot&&details('green'))}
+async function book(){if(!slot)return;$('app').innerHTML='<p>Booking your quote…</p>';
+  try{bookings=await once('bookings');
+    if(bookings.some(b=>b.date===slot.date&&b.time&&b.status!=='cancelled'&&b.status!=='noshow'&&(b.techs||[]).includes(slot.rep)&&mins(b.time)<mins(slot.time)+50&&mins(b.time)+(+b.dur||60)>mins(slot.time))){slot=null;return pick('Sorry, that time was just taken. Please pick another.')}
+    const now=Date.now(),id=await saveLead({stage:'qbooked',stageAt:now}),num=bookings.reduce((m,b)=>Math.max(m,+b.num||0),0)+1,nm=A.name||c?.name||'Client',when=slotLbl();
+    await db.doc('bookings/'+uid()).set({created:now,num,contactId:id,visit:true,service:'Quote for '+nm,address:address(),date:slot.date,time:slot.time,dur:50,status:'booked',techs:[slot.rep],notes:need(),selfBooked:true});
+    await db.doc('acts/'+uid()).set({type:'job',contactId:id,text:'Booked a quote visit online: '+when,ts:now,dir:'in'});
+    await db.doc('alerts/'+uid()).set({ts:now,text:`${nm} booked a quote online for ${when} – confirmation call needed`,contactId:id,read:false});
+    $('app').innerHTML=`<div class="ok">You’re booked in${firstN()?', '+esc(firstN()):''}!</div><h1>${esc(when)}</h1><p class="sub">${esc(address())}</p><p class="big">Harry will see you then. Please be home and near your phone around that time.</p><p>We’ll send you a confirmation by text and email shortly. ${photoUp?'':'If you can, reply to the email with a photo of the hedge so Harry comes prepared. '}</p><p>Need to change it? Call or text ${esc(st.phone||'us')}.</p>`;
+  }catch(e){details('green','Sorry, that didn’t go through. Please try again.')}}
+(async()=>{
+  try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
+  if(!db)return fail('This page couldn’t connect. Please try the link again shortly, or call us.');
+  try{const ss=await db.doc('settings/main').get();st=ss.exists?{...ss.data()}:{};
+    if(cid0){try{const cs=await db.doc('contacts/'+cid0).get();if(cs.exists)c={id:cid0,...cs.data()}}catch(e){}}
+    [team,bookings]=await Promise.all([once('team'),once('bookings')]);
+    document.title='Book your free on-site quote | '+biz();form();
+  }catch(e){fail('Something went wrong loading the booking page. Please call us instead.')}
+})();
+})();
+</script>
+</body>
+</html>

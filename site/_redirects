@@ -1,0 +1,5 @@
+/_blob/*  https://orlrhlsvsnstbabqwsmg.supabase.co/storage/v1/object/public/crm-files/:splat  302
+/f/*  https://orlrhlsvsnstbabqwsmg.supabase.co/storage/v1/object/public/crm-files/:splat  302
+/b/:id  /book.html?c=:id  302
+/q/:id  /approve.html?q=:id  302
+/book  /book.html  302

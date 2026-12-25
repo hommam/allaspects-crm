@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>Your estimate | All Aspects Landscapes</title>
+<style>
+:root{--ink:#111;--grey:#5b6470;--line:#e3e9df;--brand:#1f3326;--lime:#4FB849;--blue:#2A9DF4}
+*{box-sizing:border-box}
+body{margin:0;background:#eef3ea;color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;padding-bottom:120px}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+.doc{background:#fff;border-radius:18px;padding:22px 20px;box-shadow:0 4px 20px #17382014}
+.top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1.5px solid var(--ink);padding-bottom:14px}
+.top img{width:120px;height:auto}
+.top h1{margin:0;font-size:22px;letter-spacing:.5px;text-align:right}
+.comp{text-align:right;color:var(--grey);font-size:13px;line-height:1.6}
+.comp a{color:var(--blue);text-decoration:none}
+.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin:18px 0}
+.info b{display:block;font-size:13px}.info span{display:block;color:var(--grey);font-size:13.5px}
+table{width:100%;border-collapse:collapse;margin-top:6px}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.4px;text-align:left;padding:8px 6px;border-bottom:2px solid var(--blue)}
+td{padding:10px 6px;border-bottom:1px solid var(--line);color:var(--grey);font-size:14px;vertical-align:top}
+th.r,td.r{text-align:right}
+.tot{margin-left:auto;max-width:300px;margin-top:12px}
+.tot div{display:flex;justify-content:space-between;padding:6px 0;color:var(--grey)}
+.tot .due{border-top:1px solid var(--line);margin-top:4px;padding-top:10px;color:var(--ink);font-weight:800;font-size:17px}
+.notes{margin-top:16px;color:var(--grey);white-space:pre-wrap}
+.pdf{display:inline-block;margin-top:14px;color:var(--brand);font-weight:700}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px #0000000f}
+.bar .in{max-width:760px;margin:0 auto;display:flex;gap:10px;align-items:center}
+.btn{border:0;border-radius:999px;font:inherit;font-weight:800;padding:14px 20px;min-height:52px;cursor:pointer}
+.accept{flex:1;background:var(--lime);color:#0f2414;font-size:16px}
+.decline{background:#f1f3ef;color:#3f4d42}
+.btn:disabled{opacity:.6}
+.state{text-align:center;padding:40px 16px}
+.state h2{margin:0 0 6px}
+.ok{background:#e9f6e7;color:#1d512e;border-radius:14px;padding:14px 16px;margin-bottom:14px;font-weight:700}
+.muted{color:var(--grey)}
+@media(max-width:520px){.top{flex-direction:column}.top h1,.comp{text-align:left}th:nth-child(4),td:nth-child(4){display:none}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="state"><p class="muted">Loading your estimate…</p></div></div>
+<div class="bar" id="bar" hidden><div class="in"><button class="btn decline" id="no">Decline</button><button class="btn accept" id="yes">Accept estimate</button></div></div>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const aud=n=>'$'+(Number(n)||0).toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});
+const longD=d=>new Date(d).toLocaleDateString('en-AU',{day:'numeric',month:'long',year:'numeric'});
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const qid=new URLSearchParams(location.search).get('q')||(/^[A-Za-z0-9_-]{6,40}(?=&|$)/.exec(location.search.slice(1))||[''])[0]||null;
+let db,q,c,st={};
+function fail(t){$('app').innerHTML=`<div class="doc state"><h2>Estimate not available</h2><p class="muted">${esc(t)}</p></div>`;$('bar').hidden=true}
+function ref(){return q.num?'Q-'+q.num:'Estimate'}
+function draw(msg){
+  const items=q.items||[],total=items.reduce((a,i)=>a+(+i.qty||0)*(+i.price||0),0),gst=st.gst!==false,issued=new Date(q.sentAt||q.created||Date.now());
+  const comp=[st.biz||'All Aspects Landscapes',st.abn?'ABN '+st.abn:'',st.phone,st.email,...String(st.address||'').split(/\n|,/).map(x=>x.trim())].filter(Boolean);
+  const web=st.website??'https://allaspectslandscape.com.au/';
+  const status=q.status||'draft';
+  $('app').innerHTML=`${msg?`<div class="ok">${esc(msg)}</div>`:''}<div class="doc">
+   <div class="top"><img src="logo.png" alt="${esc(st.biz||'All Aspects Landscapes')}"><div><h1>ESTIMATE</h1><div class="comp">${comp.map(esc).join('<br>')}${web?`<br><a href="${esc(/^https:\/\//.test(web)?web:'https://'+web)}" target="_blank" rel="noopener">${esc(web)}</a>`:''}</div></div></div>
+   <div class="info"><div><b>Prepared for</b><span>${esc(c?.name||'')}</span>${c?.address?`<span>${esc(c.address)}</span>`:''}</div><div><b>Estimate number</b><span>${esc(ref())}</span></div><div><b>Issue date</b><span>${esc(longD(issued))}</span><b style="margin-top:8px">Valid until</b><span>${esc(longD(issued.getTime()+30*864e5))}</span></div></div>
+   <table><thead><tr><th>Item</th><th class="r">Price</th><th class="r">Qty</th><th class="r">Tax</th><th class="r">Subtotal</th></tr></thead><tbody>${items.map(i=>`<tr><td>${esc(i.desc||'Item')}</td><td class="r">${aud(i.price)}</td><td class="r">${esc(i.qty??1)}</td><td class="r">${gst?'GST incl.':'-'}</td><td class="r">${aud((+i.qty||0)*(+i.price||0))}</td></tr>`).join('')}</tbody></table>
+   <div class="tot"><div><span>Subtotal</span><span>${aud(total)}</span></div>${gst?`<div><span>Includes GST (10%)</span><span>${aud(total/11)}</span></div>`:''}<div class="due"><span>Total (AUD)</span><span>${aud(total)}</span></div></div>
+   ${q.notes?`<div class="notes">${esc(q.notes)}</div>`:''}
+   ${q.pdf&&q.pdf.id?`<a class="pdf" href="/_blob/${esc(encodeURIComponent(q.pdf.id))}" target="_blank" rel="noopener">📄 Download PDF</a>`:''}
+  </div>`;
+  const done=status==='approved'||status==='converted'||status==='declined';
+  $('bar').hidden=done;
+  if(done&&!msg){const t=status==='declined'?'You declined this estimate.':'You’ve accepted this estimate. Thank you! We’ll be in touch to book it in.';$('app').insertAdjacentHTML('afterbegin',`<div class="ok">${esc(t)}</div>`)}
+}
+async function respond(accept){
+  const yes=$('yes'),no=$('no');yes.disabled=no.disabled=true;
+  try{
+    const now=Date.now(),total=(q.items||[]).reduce((a,i)=>a+(+i.qty||0)*(+i.price||0),0);
+    await db.doc('quotes/'+qid).update(accept?{status:'approved',approvedAt:now,approvedVia:'online'}:{status:'declined',declinedAt:now,declinedVia:'online'});
+    const text=`${c?.name||'A client'} ${accept?'accepted':'declined'} estimate ${ref()} (${aud(total)}) online`;
+    await db.doc('alerts/'+uid()).set({ts:now,text,contactId:q.contactId,quoteId:qid,read:false,kind:accept?'accepted':'declined'});
+    await db.doc('acts/'+uid()).set({type:'quote',contactId:q.contactId,text:(accept?'Accepted':'Declined')+' estimate '+ref()+' online',ts:now,dir:'in'});
+    if(!accept&&c){try{await db.doc('contacts/'+q.contactId).update({stage:'nurture',stageAt:now})}catch(e){}}
+    q.status=accept?'approved':'declined';
+    draw(accept?'Thanks! You’ve accepted your estimate. We’ll be in touch shortly to book it in.':'Thanks for letting us know. You’ve declined this estimate.');
+  }catch(e){yes.disabled=no.disabled=false;alert('Sorry, that didn’t go through. Please try again.')}
+}
+$('yes').addEventListener('click',()=>respond(true));
+$('no').addEventListener('click',()=>{if(confirm('Decline this estimate?'))respond(false)});
+(async()=>{
+  if(!qid)return fail('This link is missing its estimate number.');
+  try{db=window.claude&&window.claude.use?await window.claude.use('db'):null}catch(e){db=null}
+  if(!db)return fail('This page couldn’t connect. Please try the link again shortly.');
+  try{
+    const [qs,ss]=await Promise.all([db.doc('quotes/'+qid).get(),db.doc('settings/main').get()]);
+    if(!qs.exists)return fail('We couldn’t find this estimate. It may have been replaced by a newer one.');
+    q={...qs.data()};st=ss.exists?{...ss.data()}:{};
+    try{const cs=await db.doc('contacts/'+q.contactId).get();c=cs.exists?{...cs.data()}:null}catch(e){}
+    document.title=`Estimate ${ref()} | ${st.biz||'All Aspects Landscapes'}`;draw();
+  }catch(e){fail('Something went wrong loading this estimate.')}
+})();
+})();
+</script>
+</body>
+</html>
