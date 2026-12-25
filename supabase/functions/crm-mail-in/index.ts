@@ -1,5 +1,5 @@
 // @ts-nocheck
-// All Aspects CRM: puts client email replies into the CRM Inbox (called by Resend when an email arrives).
+// All Aspects CRM: puts client email replies into the CRM Inbox (called by Resend when an email arrives). (published automatically from GitHub)
 // Paste this whole file as the code of an Edge Function named crm-mail-in. Verify JWT must be OFF.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
