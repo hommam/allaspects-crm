@@ -807,11 +807,12 @@ textarea{min-height:90px;resize:vertical}
   <div id="c-refw" hidden><label for="c-ref">Referred by</label><input id="c-ref" autocomplete="off" placeholder="Who sent them to you?"></div>
   <label class="chk" hidden style="display:none!important"><input id="c-mkt" type="checkbox"> Happy to receive marketing texts and emails</label>
   <label class="chk" style="display:none!important"><input id="c-unsub" type="checkbox"> Unsubscribed — never send marketing</label>
-  <div class="lqbox"><b>Qualifying questions</b><small>These set the lead colour. The suburb comes from the address above.</small>
-  <div class="row"><div><label for="c-qh">Hedge height</label><select id="c-qh"><option value="">Not asked yet</option><option value="under3">Under 3m</option><option value="3to5">3–5m</option><option value="5plus">5m+</option><option value="unsure">Not sure</option></select></div>
-  <div><label for="c-qj">Job type</label><select id="c-qj"><option value="">Not asked yet</option><option value="trim">Trim</option><option value="reduce">Reduce height</option><option value="remove">Cut down to the ground</option><option value="other">Other</option></select></div></div>
-  <div class="row"><div><label for="c-qm">Can be home for the visit?</label><select id="c-qm"><option value="">Not asked yet</option><option value="yes">Yes</option><option value="no">No</option></select></div>
-  <div><label for="c-col">Lead colour</label><select id="c-col"><option value="">Set automatically</option><option value="green">Green</option><option value="yellow">Yellow</option><option value="red">Red</option></select></div></div></div>
+  <div class="lqbox"><b>Qualifying questions</b><small>The same two questions as the website form. They set the lead colour. The suburb comes from the address above.</small>
+  <div class="row"><div><label for="c-qh">Hedge height</label><select id="c-qh"><option value="">Not asked yet</option><option value="3-or-under">3 metres or under</option><option value="3-4">3–4 metres</option><option value="4plus">4+ metres</option></select></div>
+  <div><label for="c-qt">When do they need the work done?</label><select id="c-qt"><option value="">Not asked yet</option><option value="asap">As soon as possible</option><option value="2-4-weeks">Next 2–4 weeks</option><option value="price-shopping">Just price shopping</option></select></div></div>
+  <div class="row" hidden style="display:none"><div><label for="c-qj">Job type</label><select id="c-qj"><option value="">Not asked yet</option><option value="trim">Trim</option><option value="reduce">Reduce height</option><option value="remove">Cut down to the ground</option><option value="other">Other</option></select></div></div>
+  <div hidden style="display:none"><label for="c-qm">Can be home for the visit?</label><select id="c-qm"><option value="">Not asked yet</option><option value="yes">Yes</option><option value="no">No</option></select></div>
+  <div class="row"><div><label for="c-col">Lead colour</label><select id="c-col"><option value="">Set automatically</option><option value="green">Green</option><option value="yellow">Yellow</option><option value="red">Red</option></select></div></div></div>
   <label for="c-need">What they need</label><textarea id="c-need" placeholder="e.g. Hedge trim along the front fence, about 25m"></textarea>
   <label for="c-notes">Notes</label><textarea id="c-notes" placeholder="Access, pets, gate codes, preferences"></textarea>
   <div class="foot"><button type="button" class="btn g left" id="c-del" hidden>Delete</button><button type="button" class="btn g" data-close>Cancel</button><button class="btn p">Save client</button></div>
@@ -988,7 +989,7 @@ textarea{min-height:90px;resize:vertical}
   <div class="vhead"><div class="av" id="v-av"></div><div class="grow"><h2 id="v-name" style="margin:0"></h2><div class="vcon"><span id="v-phone"></span><span id="v-email"></span><span id="v-addr"></span></div><span id="v-meta" class="note"></span></div></div>
   <div class="meta" id="v-money" style="margin-top:12px"></div>
   <label for="v-stage">Pipeline stage</label><select id="v-stage"></select>
-  <label for="v-col">Lead colour</label><select id="v-col"><option value="">No colour</option><option value="green">Green: in area, 3m or taller, can be home</option><option value="yellow">Yellow: needs a call first</option><option value="red">Red: under 3m or outside our area</option></select>
+  <label for="v-col">Lead colour</label><select id="v-col"><option value="">No colour</option><option value="green">Green: in area, over 3m, not just price shopping</option><option value="yellow">Yellow: needs a call first</option><option value="red">Red: 3m or under and price shopping, or outside our area</option></select>
   <label class="chk"><input type="checkbox" id="v-hd"> <span><b>Harry to decide</b> — borderline suburb or special case</span></label>
   <div id="v-hdbox" hidden></div><div id="v-lead"></div>
   <label class="chk dndchk"><input type="checkbox" id="v-dnd"> <span><b>Do not disturb</b> — no texts, emails, calls or marketing</span></label>

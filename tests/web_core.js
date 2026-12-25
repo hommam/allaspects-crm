@@ -52,12 +52,13 @@ async function webLead(db, b, now) {
   const colour = colourOf(h, t);
   if (colour === 'red') return { status: 200, body: { ok: true, colour: 'red' } }; // not for us: nothing is saved
   const need = 'Website form: hedge ' + HEIGHTS[h] + ', wants it ' + TIMEFRAMES[t];
+  const lq = { height: h, time: t, suburb: clean(b.serviceSuburb, 60) }; /* the same two answers the CRM's own qualifying boxes use */
   const web = { height: h, timeframe: t, leadSource: clean(b.leadSource, 40) || 'Other', page: clean(b.source, 80), suburb: clean(b.serviceSuburb, 60), at: now };
   const contacts = await db.all('contacts'), key = phoneKey(phone);
   const old = contacts.find((c) => phoneKey(c.data.phone) === key) || contacts.find((c) => String(c.data.email || '').toLowerCase() === email);
   if (old) {
     const c = old.data, parked = !!(c.dnd || ['lost', 'outside'].includes(c.stage));
-    const up = { ...c, need, web }; if (!c.email) up.email = email; if (!c.address) up.address = address;
+    const up = { ...c, need, web, lq: { ...(c.lq || {}), ...lq } }; if (!c.email) up.email = email; if (!c.address) up.address = address;
     if (!parked && (c.stage === 'new' || !c.stage)) { up.score = colour; up.scoreBy = 'web'; }
     await db.put('contacts', old.id, up);
     await db.put('acts', uid(), { type: 'note', contactId: old.id, text: need + ' (filled in the website form again)', ts: now, dir: 'in' });
@@ -65,7 +66,7 @@ async function webLead(db, b, now) {
     return { status: 200, body: { ok: true, colour: parked ? 'yellow' : colour, lead: old.id, existing: true } };
   }
   const id = uid();
-  await db.put('contacts', id, { name, phone, email, address, status: 'lead', source: 'website', created: now, stage: 'new', stageAt: now, score: colour, scoreBy: 'web', need, web });
+  await db.put('contacts', id, { name, phone, email, address, status: 'lead', source: 'website', created: now, stage: 'new', stageAt: now, score: colour, scoreBy: 'web', need, web, lq });
   await db.put('acts', uid(), { type: 'note', contactId: id, text: need, ts: now, dir: 'in' });
   await db.put('alerts', uid(), { ts: now, text: colour === 'yellow' ? name + ' needs a call before booking: ' + (h === '3-or-under' ? 'hedge 3 metres or under' : 'just price shopping') : name + ' came in from the website and can book a quote time online', contactId: id, read: false });
   return { status: 200, body: { ok: true, colour, lead: id } };
