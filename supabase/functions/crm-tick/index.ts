@@ -239,11 +239,58 @@ const json = (o, status) => new Response(JSON.stringify(o), { status: status || 
 
 /* ---------- real email sending (Resend) ---------- */
 const escH = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-function mailHtml(text, biz) {
-  const body = escH(text).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, '<a href="$1" style="color:#1f6b2a">$1</a>').replace(/\r?\n/g, '<br>');
-  return '<!doctype html><html><body style="margin:0;padding:0;background:#ffffff">' +
-    '<div style="max-width:600px;margin:0 auto;padding:24px 20px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.55;color:#17241a;background:#ffffff">' +
-    body + '</div></body></html>';
+function mailHtml(text, biz, main) {
+  main = main || {};
+  const F = 'font-family:Arial,Helvetica,sans-serif';
+  const site = String((typeof Deno !== 'undefined' && Deno.env.get('CRM_SITE_URL')) || 'https://crm.allaspectslandscape.com.au').replace(/\/+$/, '');
+  const link = (u, label) => '<a href="' + u + '" style="color:#12411c">' + (label || u) + '</a>';
+  const button = (u, label) => '<a href="' + u + '" style="display:inline-block;background:#12411c;color:#ffffff;font-weight:bold;text-decoration:none;padding:12px 20px;border-radius:8px;' + F + ';font-size:16px">' + label + '</a>';
+  const btnLabel = (u) => /\/q\?[A-Za-z0-9_-]+$/.test(u) ? 'View and accept your estimate' : /\/b\?[A-Za-z0-9_-]+$/.test(u) ? 'Book your quote visit' : /\/(f|_blob)\/[A-Za-z0-9_-]+$/.test(u) ? 'Open the PDF' : '';
+  const URL_RE = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g;
+  let raw = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+  let signoff = '', name = '';
+  const m = raw.match(/(?:^|[\s.!?])((Cheers|Thanks|Thank you|Kind regards|Regards|Warm regards),?)[ \t]*\n?[ \t]*([A-Z][a-z]+)\.?$/);
+  if (m) { signoff = m[2] + ','; name = m[3]; raw = raw.slice(0, raw.length - m[0].length + (/^[\s.!?]/.test(m[0]) ? 1 : 0)).replace(/\s+$/, ''); }
+  if (!m) {
+    const parts = raw.split(/\n{2,}/), last = (parts[parts.length - 1] || '').split('\n').map((x) => x.trim());
+    const bizL = String(biz || '').toLowerCase();
+    if (parts.length > 1 && /^(Cheers|Thanks|Thank you|Kind regards|Regards|Warm regards),?$/i.test(last[0]) && last.length <= 4 &&
+      last.slice(1).every((x) => x.toLowerCase() === bizL || /^[+\d][\d\s()+-]{6,}$/.test(x) || /^[A-Z][a-z]+$/.test(x))) {
+      signoff = 'Cheers,'; parts.pop(); raw = parts.join('\n\n');
+    }
+  }
+  if (!name) name = String(main.owner || 'Harry');
+  const para = (h, mb) => '<p style="margin:0 0 ' + (mb || 16) + 'px">' + h + '</p>';
+  const blocks = raw.split(/\n{2,}/).map((blk) => blk.split('\n').map((line) => {
+    const urls = line.match(URL_RE) || [];
+    if (urls.length === 1 && btnLabel(urls[0])) {
+      const lead = line.replace(urls[0], '').trim();
+      if (!lead || (lead.length <= 70 && /[:\-–]$/.test(lead))) { const ctx = (lead + ' ' + raw).toLowerCase(); const lab = btnLabel(urls[0]); return { btn: button(escH(urls[0]), lab !== 'Open the PDF' ? lab : /invoice/.test(ctx) ? 'View your invoice' : /estimate|quote/.test(ctx) ? 'View your estimate' : lab) }; }
+    }
+    return { txt: escH(line).replace(URL_RE, (u) => link(u)) };
+  }));
+  let body = '';
+  for (const lines of blocks) {
+    let buf = [];
+    const flush = () => { if (buf.length) { body += para(buf.join('<br>')); buf = []; } };
+    for (const l of lines) { if (l.btn) { flush(); body += para(l.btn, 18); } else if (l.txt.trim()) buf.push(l.txt); }
+    flush();
+  }
+  if (signoff) body += para(escH(signoff), 4);
+  const phone = String(main.phone || '').trim(), email = cleanAddr(main.email), abn = String(main.abn || '').replace(/\D/g, '');
+  const abnTxt = abn.length === 11 ? abn.replace(/^(\d\d)(\d{3})(\d{3})(\d{3})$/, '$1 $2 $3 $4') : abn;
+  const web = String(main.website || 'allaspectslandscape.com.au').replace(/^https?:\/\//, '').replace(/\/+$/, '');
+  const row = (h) => '<div>' + h + '</div>';
+  const a2 = (href, label) => '<a href="' + escH(href) + '" style="color:#12411c;text-decoration:none">' + escH(label) + '</a>';
+  const sig = '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;border-top:2px solid #4fb849"><tr>' +
+    '<td style="padding:14px 16px 0 0;vertical-align:top"><img src="' + site + '/logo.png" alt="' + escH(biz) + '" width="92" style="display:block;border:0"></td>' +
+    '<td style="padding:14px 0 0 0;vertical-align:top;' + F + ';font-size:14px;line-height:1.5;color:#17241a">' +
+    '<div style="font-size:16px;font-weight:bold;color:#17241a">' + escH(name) + '</div>' + row(escH(biz)) +
+    (phone ? row(a2('tel:' + phone.replace(/[^\d+]/g, ''), phone)) : '') + (email ? row(a2('mailto:' + email, email)) : '') + (web ? row(a2('https://' + web, web)) : '') +
+    (abnTxt ? '<div style="font-size:12px;color:#3a463d;margin-top:4px">ABN ' + escH(abnTxt) + '</div>' : '') + '</td></tr></table>';
+  return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"></head><body style="margin:0;padding:0;background:#ffffff">' +
+    '<div style="max-width:640px;margin:0;padding:20px 16px;' + F + ';font-size:16px;line-height:1.55;color:#17241a;background:#ffffff;text-align:left">' +
+    body + sig + '</div></body></html>';
 }
 const cleanAddr = (a) => { const m = String(a || '').trim(); return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(m) ? m : ''; };
 async function getDoc(sb, col, id) { const { data } = await sb.from('docs').select('data').eq('col', col).eq('id', id).maybeSingle(); return (data && data.data) || null; }
@@ -278,7 +325,7 @@ async function sendMail(sb) {
     let r = { ok: false, error: setup || (!testTo ? 'No test address is set.' : '') };
     if (!r.error) {
       const text = 'This is a test email from your CRM.\n\nIf you are reading this, real email sending works.\n\nSent ' + new Date().toLocaleString('en-AU', { timeZone: 'Australia/Sydney' }) + ' Sydney time.';
-      r = await resendPost(key, { from: biz + ' <' + from + '>', to: [testTo], reply_to: replyTo, subject: 'Test email from your CRM', text, html: mailHtml(text, biz) }, 'crm-test-' + req.at);
+      r = await resendPost(key, { from: biz + ' <' + from + '>', to: [testTo], reply_to: replyTo, subject: 'Test email from your CRM', text, html: mailHtml(text, biz, main) }, 'crm-test-' + req.at);
     }
     stat.lastTest = { reqAt: req.at, at: Date.now(), ok: !!r.ok, to: testTo, from, error: r.ok ? '' : r.error };
     dirty = true;
@@ -318,7 +365,7 @@ async function sendMail(sb) {
           }
           const subject = String(a.subject || ('Message from ' + biz)).replace(/[\r\n]+/g, ' ').slice(0, 240);
           const text = String(a.text || '') + (mode === 'test' ? '\n\n(Test mode: this email was meant for ' + real + ' and was sent to you instead.)' : '');
-          const payload = { from: biz + ' <' + from + '>', to: [to], reply_to: replyTo, subject: (mode === 'test' ? '[TEST] ' : '') + subject, text, html: mailHtml(text, biz) };
+          const payload = { from: biz + ' <' + from + '>', to: [to], reply_to: replyTo, subject: (mode === 'test' ? '[TEST] ' : '') + subject, text, html: mailHtml(text, biz, main) };
           if (atts.length) payload.attachments = atts;
           res = await resendPost(key, payload, 'crm-' + row.id + '-' + mode);
         }
