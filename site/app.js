@@ -1841,7 +1841,7 @@ function fillRec(){
     body=(held(r)&&!TECH?`<p class="clash" style="color:#7a2e00">${r.completion.approved==='no'?'The client did not approve this job.':'The client was not home.'} The invoice is on hold. Check with the client, then tap Mark resolved.</p>`:'')+doneHtml(r)+estHtml(estOf(r),true)+(TECH?'':itemsTable(r))+(r.notes?`<h3 style="margin-top:14px">Notes</h3><p style="white-space:pre-wrap">${esc(r.notes)}</p>`:'');
   }else{
     const s=invSt(r);title='Invoice '+ref('invoices',r);st=tag('invoice',s);
-    meta=metaBox('Client',clientLink(r.contactId))+metaBox('Issued',esc(fdate(r.issued)))+metaBox('Due',esc(fdate(r.due)))+metaBox('Total',`<b>${money(totalOf(r))}</b>`);
+    meta=metaBox('Client',clientLink(r.contactId))+metaBox('Issued',esc(fdate(r.issued)))+metaBox('Due',esc(fdate(r.due)))+metaBox('Total',`<b>${money(totalOf(r))}</b>`)+(r.status==='paid'?metaBox('Paid',esc((r.paidAt?fdate(ymd(new Date(r.paidAt))):'Yes')+(PAIDBY[r.paidBy]?' · '+PAIDBY[r.paidBy]:''))):'');
     acts=(s!=='paid'?A('textinv',s==='draft'?'Send invoice':'Resend invoice',s==='draft'):'')+A('pdf','Download PDF')+(s!=='paid'?A('paid','Mark paid',s!=='draft'):A('unpaid','Mark unpaid'))+(r.jobId&&S.bookings.some(j=>j.id===r.jobId)?A('openjob','View job'):'');
     body=itemsTable(r)+(r.notes?`<p style="white-space:pre-wrap">${esc(r.notes)}</p>`:'')+(S.settings.payinfo?`<p class="note" style="white-space:pre-wrap">${esc(S.settings.payinfo)}</p>`:'');
   }
@@ -1882,10 +1882,13 @@ $('rec-acts').addEventListener('click',async e=>{
   else if(a==='j2i')go(()=>invoiceForm(null,{contactId:r.contactId,items:itemsOf(r),jobId:r.id}));
   else if(a==='openinv')showRec('invoice',r.invoiceId);
   else if(a==='textinv'){if((r.status||'draft')==='draft'){b.disabled=true;b.textContent='Sending…';sendInvoice(r.id)}else armDel(b,()=>{b.disabled=true;b.textContent='Sending…';sendInvoice(r.id)})}
-  else if(a==='paid'){await put('invoices',{...r,status:'paid',paidAt:Date.now()});log('invoice',r.contactId,'Invoice '+ref('invoices',r)+' paid – '+money(totalOf(r)))}
-  else if(a==='unpaid'){const n={...r,status:'sent'};delete n.paidAt;await put('invoices',n)}
+  else if(a==='paid'){paidAsk=r.id;$('pd-what').textContent='Invoice '+ref('invoices',r)+' · '+money(totalOf(r))+' · '+cName(r.contactId);open('d-paid')}
+  else if(a==='unpaid'){const n={...r,status:'sent'};delete n.paidAt;delete n.paidBy;await put('invoices',n)}
   else if(a==='copy'){const txt=docText(kind,r);try{await navigator.clipboard.writeText(txt);b.textContent='Copied'}catch{b.textContent='Copy failed';$('rec-body').insertAdjacentHTML('beforeend',`<div class="preview">${esc(txt)}</div>`)}setTimeout(()=>{b.textContent='Copy as text'},1800)}
 });
+const PAIDBY={transfer:'Direct transfer',cash:'Cash'};let paidAsk=null;
+$('d-paid').addEventListener('click',async e=>{const b=e.target.closest('[data-paidby]');if(!b||!paidAsk)return;const id=paidAsk,by=b.dataset.paidby;paidAsk=null;$('d-paid').close();if(locked('paid:'+id,3000))return;
+  const r=S.invoices.find(x=>x.id===id);if(!r||r.status==='paid')return;await put('invoices',{...r,status:'paid',paidAt:Date.now(),paidBy:by});log('invoice',r.contactId,'Invoice '+ref('invoices',r)+' paid by '+PAIDBY[by].toLowerCase()+' – '+money(totalOf(r)));if($('d-rec').open&&recOpen&&recOpen.id===id)fillRec()});
 $('rec-edit').addEventListener('click',()=>{const{kind,id}=recOpen;const r=S[COLS[kind]].find(x=>x.id===id);$('d-rec').close();FORMS[kind](r)});
 
 /* ---------- client view ---------- */
