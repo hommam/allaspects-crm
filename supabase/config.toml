@@ -16,3 +16,6 @@ verify_jwt = false
 
 [functions.crm-web]
 verify_jwt = false
+
+[functions.crm-phone]
+verify_jwt = false

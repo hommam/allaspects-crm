@@ -490,5 +490,7 @@ Deno.serve(async (req) => {
   // Xero: when it is connected, ask the Xero function to copy across anything that is waiting
   let xero = null;
   try { const xs = await getDoc(sb, 'settings', 'xero'); if (xs && xs.connected && !xs.needsReconnect && only !== 'send') { const r = await fetch((Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '') + '/functions/v1/crm-xero', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crm-key': want }, body: JSON.stringify({ action: 'tick' }) }); xero = r.status; } } catch (_e) { xero = 'failed'; }
+  let phone = null; /* texts written in the CRM go out through the business number */
+  try { const ps = await getDoc(sb, 'settings', 'phone'); if (ps && ps.on) { const r = await fetch((Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '') + '/functions/v1/crm-phone', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crm-key': want }, body: JSON.stringify({ action: 'tick' }) }); phone = r.status; } } catch (_e) { phone = 'failed'; }
   return json({ ...t.body, mail, backup, xero }, t.status);
 });

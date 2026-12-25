@@ -691,6 +691,16 @@ main #v-settings #f-set input::placeholder,main #v-settings #f-set textarea::pla
         <div class="acts" style="margin-top:12px;justify-content:flex-start;gap:8px;flex-wrap:wrap"><button type="button" class="btn p s" id="xr-connect">Connect to Xero</button><button type="button" class="btn p s" id="xr-save" hidden>Save accounts</button><button type="button" class="btn g s" id="xr-sync" hidden style="color:#17241a;background:#eef3ea;border:1px solid #b9c6b3">Copy to Xero now</button><button type="button" class="btn g s" id="xr-off" hidden style="color:#17241a;background:#eef3ea;border:1px solid #b9c6b3">Disconnect</button></div>
         <p id="xr-msg" style="margin:10px 0 0;font-size:14px;color:#3a463d" hidden></p>
       </div></div>
+      <div id="phone-box" hidden><div class="bar"><h2>Business phone</h2></div><div class="card sec mlbox" style="padding:14px;color:#17241a;background:#fff">
+        <p id="pb-st" style="margin:0 0 10px;color:#17241a;font-size:14.5px;line-height:1.45"></p>
+        <label for="pb-num">Business number</label><input id="pb-num" autocomplete="off" inputmode="tel" placeholder="0483 963 448">
+        <label for="pb-greet">Voicemail greeting (read out to callers when nobody answers)</label><textarea id="pb-greet" rows="3"></textarea>
+        <label style="display:flex;align-items:center;gap:8px;margin-top:10px;color:#17241a"><input type="checkbox" id="pb-on" style="width:auto"> Use this number for calls and texts in the CRM</label>
+        <div class="acts" style="margin-top:12px;justify-content:flex-start"><button type="button" class="btn p s" id="pb-save">Save phone settings</button></div>
+        <p id="pb-msg" style="margin:10px 0 0;font-size:14px;color:#12411c" hidden></p>
+        <div id="pb-hooks" hidden style="margin-top:12px;border-top:1px solid #d5dccf;padding-top:10px;color:#17241a;font-size:13.5px;line-height:1.5"></div>
+        <div id="pb-blocked" style="margin-top:12px;color:#17241a;font-size:14px"></div>
+      </div></div>
       <div class="bar"><h2>Backup</h2></div>
       <div class="card sec" style="padding:14px;color:#17241a"><p style="margin:0 0 10px;color:#3f4d42;font-size:14px">Download everything in the CRM as one file, or load a backup file into this CRM.</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn p s" id="bk-save">Download backup</button><label class="btn g s" for="bk-file" style="cursor:pointer">Import backup</label><input type="file" id="bk-file" accept="application/json,.json" hidden></div><p class="note" id="bk-msg" style="color:#17241a;margin:10px 0 0"></p></div>
       <div class="bar"><h2>Tech mode</h2></div>
@@ -991,7 +1001,7 @@ textarea{min-height:90px;resize:vertical}
   <label for="v-stage">Pipeline stage</label><select id="v-stage"></select>
   <label for="v-col">Lead colour</label><select id="v-col"><option value="">No colour</option><option value="green">Green: in area, over 3m, not just price shopping</option><option value="yellow">Yellow: needs a call first</option><option value="red">Red: 3m or under and price shopping, or outside our area</option></select>
   <label class="chk"><input type="checkbox" id="v-hd"> <span><b>Harry to decide</b> — borderline suburb or special case</span></label>
-  <div id="v-hdbox" hidden></div><div id="v-lead"></div>
+  <div id="v-unk"></div><div id="v-hdbox" hidden></div><div id="v-lead"></div>
   <label class="chk dndchk"><input type="checkbox" id="v-dnd"> <span><b>Do not disturb</b> — no texts, emails, calls or marketing</span></label>
   <label for="v-notes">Notes</label><textarea id="v-notes" placeholder="Access, pets, gate codes, preferences"></textarea>
   <div class="acts" style="justify-content:flex-start" id="v-acts"></div>
@@ -1010,6 +1020,8 @@ textarea{min-height:90px;resize:vertical}
   <div class="foot"><button type="button" class="btn g left" data-close>Cancel</button><button type="button" id="s-copy" hidden></button><a id="s-open" hidden></a><button class="btn p">Send text</button></div>
 </form></dialog>
 
+<div id="ph-bar" hidden role="status" aria-live="polite"><div class="pht"><b id="ph-who"></b><span id="ph-sub"></span></div><div class="phb"><button type="button" class="btn p s" id="ph-ans" hidden>Answer</button><button type="button" class="btn g s" id="ph-mute" hidden>Mute</button><button type="button" class="btn g s" id="ph-save" hidden>Save as contact</button><button type="button" class="btn s" id="ph-end" style="background:#b3261e;color:#fff;border-color:#b3261e">Hang up</button></div></div>
+<style>#ph-bar{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:2147483000;background:#fff;color:#17241a;border:2px solid #12411c;border-radius:14px;box-shadow:0 10px 30px #0004;padding:12px 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;max-width:640px;margin:0 auto}#ph-bar[hidden],#ph-bar [hidden]{display:none!important}#ph-bar .pht{min-width:0}#ph-bar .pht b{display:block;font-size:16px;color:#17241a}#ph-bar .pht span{display:block;font-size:13.5px;color:#3a463d}#ph-bar .phb{display:flex;gap:8px;flex-wrap:wrap}#ph-bar .btn.g{background:#eef3ea;color:#17241a;border:1px solid #b9c6b3}#ph-bar.ring{animation:phring 1s ease-in-out infinite alternate}@keyframes phring{to{border-color:#4fb848;box-shadow:0 10px 30px #4fb84866}}#phone-box [hidden]{display:none!important}.unkbox{background:#fff7dc;border:1px solid #d9b84a;border-radius:12px;padding:10px 12px;margin:8px 0;color:#17241a;font-size:14.5px}.unkbox .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.unkbox .btn.g{background:#fff;color:#17241a;border:1px solid #b9c6b3}.sysline .vmb{margin-left:8px;padding:2px 10px;border-radius:999px;border:1px solid #12411c;background:#fff;color:#12411c;font-weight:700;font-size:12.5px;cursor:pointer}</style>
 <dialog id="d-call"><form id="f-call" method="dialog">
   <h2>Call <span id="k-to"></span></h2>
   <p class="ph" id="k-phone"></p>
