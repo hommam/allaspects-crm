@@ -1,0 +1,14 @@
+# Tells Supabase which functions to publish from this repo when it changes.
+# Every function checks its own caller (timer key, signed webhook, signed-in owner or allowed website), so Supabase's login check is off.
+
+[functions.crm-tick]
+verify_jwt = false
+
+[functions.crm-login]
+verify_jwt = false
+
+[functions.crm-mail-in]
+verify_jwt = false
+
+[functions.crm-web]
+verify_jwt = false
