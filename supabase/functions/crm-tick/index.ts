@@ -307,6 +307,8 @@ async function resendPost(key, payload, idem) {
     return { ok: false, retry: r.status === 429 || r.status >= 500, error: String(j.message || j.error || j.name || ('email service replied ' + r.status)).slice(0, 220) };
   } catch (e) { return { ok: false, retry: true, error: 'could not reach the email service: ' + String((e && e.message) || e).slice(0, 160) }; }
 }
+// when replies are set to come into the CRM, each email's reply address carries the client's id (reply+c<id>@...) so the answer lands on the right record
+const tagReply = (addr, cid) => { const id = String(cid || ''); if (!id || !/^[A-Za-z0-9_-]{1,40}$/.test(id) || !addr.includes('@') || addr.split('@')[0].includes('+')) return addr; const i = addr.lastIndexOf('@'); return addr.slice(0, i) + '+c' + id + addr.slice(i); };
 async function sendMail(sb) {
   const out = { sent: 0, test: 0, failed: 0, waiting: 0 };
   const cfg = (await getDoc(sb, 'settings', 'mail')) || {};
@@ -369,7 +371,7 @@ async function sendMail(sb) {
           }
           const subject = String(a.subject || ('Message from ' + biz)).replace(/[\r\n]+/g, ' ').slice(0, 240);
           const text = String(a.text || '') + (mode === 'test' ? '\n\n(Test mode: this email was meant for ' + real + ' and was sent to you instead.)' : '');
-          const payload = { from: biz + ' <' + from + '>', to: [to], reply_to: replyTo, subject: (mode === 'test' ? '[TEST] ' : '') + subject, text, html: mailHtml(text, biz, main) };
+          const payload = { from: biz + ' <' + from + '>', to: [to], reply_to: tagReply(replyTo, cleanAddr(cfg.replyTo) ? a.contactId : ''), subject: (mode === 'test' ? '[TEST] ' : '') + subject, text, html: mailHtml(text, biz, main) };
           if (atts.length) payload.attachments = atts;
           res = await resendPost(key, payload, 'crm-' + row.id + '-' + mode);
         }

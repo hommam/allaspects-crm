@@ -944,18 +944,21 @@ function mailTag(a){if(a.type!=='email'||a.dir!=='out')return'';const m=a.mail,o
   return'<i class="mst bad">Not sent: '+esc(m.error||'unknown problem')+'</i>'}
 async function mailBox(){const box=$('mail-box');if(!box)return;if(TECH||!window.aalHost||!db||VA()){box.hidden=true;return}box.hidden=false;
   let st=null;try{const a=await db.doc('settings/mailstat').get();st=a?.exists?a.data():null}catch(e){}
-  const ae=document.activeElement;if(!(ae&&box.contains(ae))){$('ml-mode').value=MAIL.mode==='live'||MAIL.mode==='test'?MAIL.mode:'off';$('ml-from').value=MAIL.from||S.settings.email||'';$('ml-test').value=MAIL.testTo||S.settings.email||''}
+  const ae=document.activeElement;if(!(ae&&box.contains(ae))){$('ml-mode').value=MAIL.mode==='live'||MAIL.mode==='test'?MAIL.mode:'off';$('ml-from').value=MAIL.from||S.settings.email||'';$('ml-test').value=MAIL.testTo||S.settings.email||'';$('ml-reply').value=MAIL.replyTo||''}
   const md=MAIL.mode==='live'?'<b>Live.</b> Clients receive the CRM’s emails.':MAIL.mode==='test'?'<b>Test mode.</b> Every email the CRM sends comes to '+esc(MAIL.testTo||S.settings.email||'your test address')+' instead of the client.':'<b>Off.</b> Emails are only recorded in the CRM. Nothing is really sent.';
   let t=md;const lt=st?.lastTest;
   if(lt)t+='<br>Last test email ('+esc(new Date(lt.at).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))+'): '+(lt.ok?'<span style="color:#12411c;font-weight:700">sent to '+esc(lt.to||'')+'. Check that inbox.</span>':'<span style="color:#8a1c13;font-weight:700">not sent. '+esc(lt.error||'')+'</span>');
   if(st?.lastError&&MAIL.mode&&MAIL.mode!=='off')t+='<br><span style="color:#8a1c13;font-weight:600">Last problem: '+esc(st.lastError)+'</span>';
+  if(MAIL.replyTo){const li=st?.lastIn;t+='<br><b>Replies:</b> come into the CRM Inbox, with a copy to your email.'+(li?' Last one '+esc(new Date(li.at).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))+' from '+esc(li.from||'')+(li.kept?'.':' (not added: '+esc(li.why||'')+').'):' None received yet.')}
+  else t+='<br><b>Replies:</b> go to your normal email, not the CRM Inbox.';
   setHTML($('ml-st'),t)}
 async function mailSave(){const mode=$('ml-mode').value,from=$('ml-from').value.trim(),testTo=$('ml-test').value.trim(),okA=x=>/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x);
+  const replyTo=$('ml-reply').value.trim();if(replyTo&&!okA(replyTo)){alertBar('That reply address doesn’t look right');return}
   if(mode!=='off'&&!okA(from)){alertBar('Enter the email address to send from');return}
   if(mode==='test'&&!okA(testTo)){alertBar('Enter the address test emails should go to');return}
   const was=MAIL.mode==='live'||MAIL.mode==='test'?MAIL.mode:'off';
   if(mode==='live'&&was!=='live'&&!confirm('Turn on LIVE email? From now on clients will really receive every email the CRM sends, including automatic follow-ups.'))return;
-  const o={...MAIL,mode,from,testTo};if(mode!=='off'&&mode!==was)o.since=Date.now();
+  const o={...MAIL,mode,from,testTo};if(replyTo)o.replyTo=replyTo;else delete o.replyTo;if(mode!=='off'&&mode!==was)o.since=Date.now();
   try{await db.doc('settings/mail').set(o);MAIL=o;flash(mode==='live'?'Live email is on':mode==='test'?'Test mode is on':'Email sending is off')}catch(e){flash('Couldn’t save email settings')}mailBox()}
 async function mailTest(){if(locked('mailtest',8000))return;const at=Date.now();try{await db.doc('settings/mailtest').set({at})}catch(e){flash('Couldn’t ask for a test email');return}
   setHTML($('ml-st'),'Sending a test email… this can take up to a minute.');
