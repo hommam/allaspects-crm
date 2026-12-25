@@ -116,7 +116,10 @@ async function webHandle(db, body, now) {
 
 /* ---------- Supabase Edge Function wrapper ---------- */
 const ALLOWED = ['https://www.allaspectslandscape.com.au', 'https://allaspectslandscape.com.au'].concat((Deno.env.get('CRM_WEB_ORIGINS') || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean)).concat(/staging/.test(Deno.env.get('CRM_SITE_URL') || '') ? ['http://localhost:5199'] : []); // the test copy also accepts a local test website
-const cors = (req) => { const o = req.headers.get('origin') || ''; return { 'Access-Control-Allow-Origin': ALLOWED.includes(o) ? o : ALLOWED[0], 'Vary': 'Origin', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Max-Age': '86400' }; };
+/* Vercel's private preview copies of the website (used to check changes before they go live) */
+const PREVIEW = /^https:\/\/aa-?landscape[a-z0-9-]*\.vercel\.app$/i;
+const okOrigin = (o) => ALLOWED.includes(o) || PREVIEW.test(o);
+const cors = (req) => { const o = req.headers.get('origin') || ''; return { 'Access-Control-Allow-Origin': okOrigin(o) ? o : ALLOWED[0], 'Vary': 'Origin', 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Max-Age': '86400' }; };
 function adminKey() {
   try { const k = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}'); if (k && k.default) return k.default; } catch (_e) { /* not set */ }
   return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -132,7 +135,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
   if (req.method !== 'POST') return new Response(JSON.stringify({ ok: false, error: 'POST only' }), { status: 405, headers: H });
   const o = req.headers.get('origin') || '';
-  if (o && !ALLOWED.includes(o)) return new Response(JSON.stringify({ ok: false, error: 'not allowed from this site' }), { status: 403, headers: H });
+  if (o && !okOrigin(o)) return new Response(JSON.stringify({ ok: false, error: 'not allowed from this site' }), { status: 403, headers: H });
   let body = null;
   try { const raw = await req.text(); if (raw.length > 8000) throw new Error('too big'); body = JSON.parse(raw); } catch (_e) { return new Response(JSON.stringify({ ok: false, error: 'bad request' }), { status: 400, headers: H }); }
   const key = adminKey();
