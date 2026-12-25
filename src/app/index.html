@@ -660,7 +660,7 @@ main #v-settings #f-set input::placeholder,main #v-settings #f-set textarea::pla
         <label for="s-web">Website</label><input id="s-web" autocomplete="off" placeholder="https://allaspectslandscape.com.au/">
         <div class="row"><div><label for="s-color">Menu &amp; header colour</label><input id="s-color" type="color" value="#17241a" style="padding:4px;height:44px"></div></div>
         <label class="chk"><input id="s-gst" type="checkbox"> Registered for GST (prices include 10% GST)</label>
-        <div class="row"><div><label for="s-terms">Invoice due after (days)</label><input id="s-terms" type="number" min="0" step="1" inputmode="numeric"></div></div>
+        <div class="row"><div><label for="s-terms">Invoice due after (days)</label><input id="s-terms" type="number" min="0" step="1" inputmode="numeric"></div><div><label for="s-invstart">Next invoice number is at least</label><input id="s-invstart" type="number" min="1" step="1" inputmode="numeric"></div></div>
         <label for="s-area">Service area</label><textarea id="s-area" placeholder="Suburbs or postcodes you work in, separated by commas, e.g. Chatswood, Mosman, 2066"></textarea>
         <p class="note" style="margin-top:4px">New leads whose suburb isn’t in this list stay in “New lead”, marked yellow with “check suburb”, so you can decide.</p>
         <label for="s-pay">How clients pay you</label><textarea id="s-pay" placeholder="e.g. Bank transfer — account name, BSB and account number, use the invoice number as reference"></textarea>
@@ -1568,8 +1568,9 @@ async function del(col,id){
 async function saveSettings(){if(db){try{await db.doc('settings/main').set({...S.settings})}catch(e){flash('Couldn’t save settings')}}render()}
 function log(type,contactId,text){return put('acts',{type,contactId,text:text||'',ts:Date.now()})}
 function flash(m){$('sync').textContent=m}
-const nextNum=col=>S[col].reduce((m,x)=>Math.max(m,+x.num||0),0)+1;
-const ref=(col,r)=>r&&r.num?PFX[col]+r.num:'';
+/* invoices carry on from the accounting system's last number (Settings: next invoice number) */
+const nextNum=col=>Math.max(S[col].reduce((m,x)=>Math.max(m,+x.num||0),0)+1,col==='invoices'?Math.floor(+S.settings.invStart||562):1);
+const ref=(col,r)=>r&&r.num?PFX[col]+(col==='invoices'?String(r.num).padStart(6,'0'):r.num):'';
 
 let CIX=null,CIXa=null,CIXn=-1;function cById(id){const a=S.contacts;if(CIX&&CIXa===a&&CIXn===a.length){const i=CIX.get(id);if(i!==undefined){const c=a[i];if(c&&c.id===id)return c}else if(id==null||!a.length)return undefined}
   CIX=new Map();for(let i=0;i<a.length;i++)CIX.set(a[i].id,i);CIXa=a;CIXn=a.length;const j=CIX.get(id);return j===undefined?undefined:a[j]}
@@ -2389,7 +2390,7 @@ async function srvStatus(){const box=$('srv-box');if(!box)return;if(TECH||!windo
 window.addEventListener('aal-version',()=>{try{srvStatus()}catch(e){}});
 function rSettings(){techWho();srvStatus();mailBox();xeroBox();
   const s=S.settings;
-  if(!setFilled){$('s-biz').value=s.biz||'';$('s-abn').value=s.abn||'';$('s-bphone').value=s.phone||'';$('s-bemail').value=s.email||'';$('s-baddr').value=s.address||'';$('s-gst').checked=s.gst!==false;$('s-terms').value=s.terms??14;$('s-pay').value=s.payinfo||'';$('s-review').value=s.reviewUrl||'';$('s-web').value=s.website??'https://allaspectslandscape.com.au/';$('s-area').value=s.area??DEF_AREA;$('s-color').value=/^#[0-9a-f]{6}$/i.test(s.color||'')&&!['#3b5bdb','#1a7f4b','#2e8b3a','#14412a','#17241a'].includes(s.color.toLowerCase())?s.color:'#1f3326';setFilled=true}
+  if(!setFilled){$('s-biz').value=s.biz||'';$('s-abn').value=s.abn||'';$('s-bphone').value=s.phone||'';$('s-bemail').value=s.email||'';$('s-baddr').value=s.address||'';$('s-gst').checked=s.gst!==false;$('s-terms').value=s.terms??14;$('s-invstart').value=s.invStart||562;$('s-pay').value=s.payinfo||'';$('s-review').value=s.reviewUrl||'';$('s-web').value=s.website??'https://allaspectslandscape.com.au/';$('s-area').value=s.area??DEF_AREA;$('s-color').value=/^#[0-9a-f]{6}$/i.test(s.color||'')&&!['#3b5bdb','#1a7f4b','#2e8b3a','#14412a','#17241a'].includes(s.color.toLowerCase())?s.color:'#1f3326';setFilled=true}
   $('qdocs').innerHTML=(S.settings.quoteDocs||[]).map((d,i)=>`<li style="display:flex;align-items:center;gap:8px;padding:8px 0;color:#111"><a href="/_blob/${esc(encodeURIComponent(d.id))}" target="_blank" rel="noopener" style="flex:1;color:#111;font-weight:600">📎 ${esc(d.name)}</a><button type="button" class="btn g s" data-qdoc-rm="${i}" style="color:#111">Remove</button></li>`).join('')||'<li class="note" style="color:#333">None yet</li>';
   $('team-list').innerHTML=LT().length?LT().map(t=>`<li><button class="rowbtn" data-team="${esc(t.id)}"><span class="dot" style="background:${esc(t.color)};width:16px;height:16px"></span><div class="grow"><b>${esc(t.name)}</b><span>${roleL(t.role)} · ${esc(t.phone||'No mobile')} · ${(n=>n+(t.role==='sales'?' upcoming quote':' upcoming job')+(n===1?'':'s'))(S.bookings.filter(j=>(j.techs||[]).includes(t.id)&&j.date>=today()&&activeJ(j)&&j.status!=='done'&&(t.role!=='sales'||j.visit)).length)}</span></div></button></li>`).join(''):empty('No technicians yet','Add your team so you can assign and filter jobs.');
   $('svc-list-ui').innerHTML=S.services.length?[...S.services].sort((a,b)=>a.name.localeCompare(b.name)).map(v=>`<li><button class="rowbtn" data-svc="${esc(v.id)}"><div class="grow"><b>${esc(v.name)}</b></div><span class="amt">${money(v.price)}</span></button></li>`).join(''):empty('No saved services','Add what you charge for, like a call-out fee or hourly labour.');
@@ -3377,7 +3378,7 @@ $('f-call').addEventListener('submit',async e=>{e.preventDefault();const dur=$('
 
 /* ---------- settings: business, team, services, templates ---------- */
 $('f-set').addEventListener('submit',async e=>{e.preventDefault();
-  Object.assign(S.settings,{biz:$('s-biz').value.trim()||'All Aspects Landscapes',abn:$('s-abn').value.trim(),phone:$('s-bphone').value.trim(),email:$('s-bemail').value.trim(),address:$('s-baddr').value.trim(),gst:$('s-gst').checked,terms:Math.max(0,+$('s-terms').value||0),payinfo:$('s-pay').value.trim(),website:$('s-web').value.trim(),reviewUrl:$('s-review').value.trim(),area:$('s-area').value.trim(),color:$('s-color').value});
+  Object.assign(S.settings,{biz:$('s-biz').value.trim()||'All Aspects Landscapes',abn:$('s-abn').value.trim(),phone:$('s-bphone').value.trim(),email:$('s-bemail').value.trim(),address:$('s-baddr').value.trim(),gst:$('s-gst').checked,terms:Math.max(0,+$('s-terms').value||0),invStart:Math.max(1,Math.floor(+$('s-invstart').value||562)),payinfo:$('s-pay').value.trim(),website:$('s-web').value.trim(),reviewUrl:$('s-review').value.trim(),area:$('s-area').value.trim(),color:$('s-color').value});
   await saveSettings();setFilled=false;$('s-saved').textContent='Saved';setTimeout(()=>$('s-saved').textContent='',2000)});
 $('qdocs').addEventListener('click',async e=>{const b=e.target.closest('[data-qdoc-rm]');if(!b)return;const l=[...(S.settings.quoteDocs||[])];l.splice(+b.dataset.qdocRm,1);S.settings.quoteDocs=l;await saveSettings()});
 $('qdoc-add').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const a=await claude.use('assets');const up=await a.upload(new Blob([await f.arrayBuffer()],{type:'application/pdf'}));S.settings.quoteDocs=[...(S.settings.quoteDocs||[]),{id:up.id,name:f.name}];await saveSettings()}catch(x){alertBar('Couldn’t upload that PDF')}});

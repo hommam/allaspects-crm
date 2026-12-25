@@ -73,7 +73,7 @@ async function xContact(io, tok, cid, c) {
   let f = email ? await find('EmailAddress=="' + x_q(email) + '"') : {}; if (f.rate) return f;
   if (!f.id) { f = await find('Name=="' + x_q(name) + '"'); if (f.rate) return f; }
   if (!f.id) {
-    const body = { Contacts: [{ Name: name, ...(email ? { EmailAddress: email } : {}), ...(c.phone ? { Phones: [{ PhoneType: 'MOBILE', PhoneNumber: String(c.phone).slice(0, 50) }] } : {}), ...(c.address ? { Addresses: [{ AddressType: 'STREET', AddressLine1: String(c.address).slice(0, 500) }] } : {}) }] };
+    const body = { Contacts: [{ Name: name, ...(email ? { EmailAddress: email } : {}), ...(c.phone ? { Phones: [{ PhoneType: 'MOBILE', PhoneNumber: String(c.phone).slice(0, 50) }] } : {}), ...(c.address ? { Addresses: ['POBOX', 'STREET'].map((t) => ({ AddressType: t, AddressLine1: String(c.address).slice(0, 500) })) } : {}) }] };
     const r = await xCall(io, tok, 'POST', '/Contacts', body, 'crm-contact-' + cid);
     if (r.status === 429) return { rate: true };
     if (r.status !== 200 || !r.json.Contacts || !r.json.Contacts[0] || !r.json.Contacts[0].ContactID) return { error: 'client not copied: ' + x_err(r.json, r.status) };
@@ -99,7 +99,7 @@ async function xSync(io, now, limit) {
   const tok = await xToken(io, now); if (!tok) return { ok: false, error: 'not connected' };
   const save = async (id, fn) => { const fresh = await io.db.get('invoices', id); if (!fresh) return; await io.db.put('invoices', id, { ...fresh, xero: fn(fresh.xero || {}) }); };
   let budget = limit || 8, rate = false;
-  const num = (d) => (d.num ? 'INV-' + d.num : '');
+  const num = (d) => (d.num ? 'INV-' + String(d.num).padStart(6, '0') : ''); /* same shape as Xero's own numbers, e.g. INV-000562 */
   for (const r of wantInv.sort((a, b) => (a.data.sentAt || 0) - (b.data.sentAt || 0))) {
     if (budget <= 0 || rate) { out.waiting++; continue; } budget--;
     const d = r.data, c = await io.db.get('contacts', d.contactId);
@@ -107,7 +107,7 @@ async function xSync(io, now, limit) {
     if (!c) { await fail('the client record no longer exists'); continue; }
     const items = x_items(d); if (!items.length || !(x_total(d) > 0)) { await fail('the invoice has no amount'); continue; }
     const k = await xContact(io, tok, d.contactId, c); if (k.rate) { rate = true; out.waiting++; continue; } if (!k.id) { await fail(k.error || 'client not copied'); continue; }
-    const body = { Invoices: [{ Type: 'ACCREC', Contact: { ContactID: k.id }, Date: d.issued || x_ymd(d.sentAt || now), DueDate: d.due || d.issued || x_ymd(now), LineAmountTypes: gst ? 'Inclusive' : 'NoTax', InvoiceNumber: num(d) || undefined, Reference: 'CRM ' + (num(d) || r.id), Status: 'AUTHORISED', LineItems: items.map((it) => ({ Description: String(it.desc || it.name || 'Service').slice(0, 3900), Quantity: +it.qty || 1, UnitAmount: Math.round((+it.price || 0) * 100) / 100, AccountCode: map.sales })) }] };
+    const body = { Invoices: [{ Type: 'ACCREC', Contact: { ContactID: k.id }, Date: d.issued || x_ymd(d.sentAt || now), DueDate: d.due || d.issued || x_ymd(now), LineAmountTypes: gst ? 'Inclusive' : 'NoTax', InvoiceNumber: num(d) || undefined, Reference: 'CRM ' + (num(d) || r.id), Status: 'AUTHORISED', SentToContact: true, LineItems: items.map((it) => ({ Description: String(it.desc || it.name || 'Service').slice(0, 3900), Quantity: +it.qty || 1, UnitAmount: Math.round((+it.price || 0) * 100) / 100, AccountCode: map.sales })) }] };
     const p = await xCall(io, tok, 'PUT', '/Invoices', body, 'crm-inv-' + r.id);
     if (p.status === 429) { rate = true; out.waiting++; continue; }
     const xi = p.status === 200 && p.json.Invoices && p.json.Invoices[0];
