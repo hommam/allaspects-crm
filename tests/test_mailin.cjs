@@ -1,0 +1,38 @@
+const fs=require('fs'),crypto=require('crypto');const m={exports:{}};new Function('module','crypto',fs.readFileSync(__dirname+'/mailin_core.js','utf8')+'\nmodule.exports={mailIn,mi_newText,mi_htmlToText};')(m,crypto.webcrypto);
+const {mailIn,mi_newText}=m.exports;let fails=0;const ok=(n,c,x)=>{if(!c)fails++;console.log(c?'ok  ':'FAIL',n,c?'':JSON.stringify(x))};
+function mkdb(){const S={};const col=c=>S[c]||(S[c]=new Map());col('settings').set('main',{biz:'All Aspects Landscapes',email:'Harry@allaspectslandscape.com.au'});col('settings').set('mail',{mode:'live',from:'Harry@allaspectslandscape.com.au',replyTo:'reply@reply.allaspectslandscape.com.au'});
+ col('contacts').set('abc123',{name:'Jane Citizen',email:'Jane@Example.com',created:5});col('contacts').set('old1',{name:'Dup Old',email:'dup@example.com',created:1});col('contacts').set('new1',{name:'Dup New',email:'dup@example.com',created:9});
+ return {S,async all(c){return [...col(c)].map(([id,data])=>({id,data}))},async get(c,id){return col(c).get(id)||null},async put(c,id,d){col(c).set(id,JSON.parse(JSON.stringify(d)))}}}
+const ev=(id,x)=>({type:'email.received',data:{email_id:id,from:'jane@example.com',to:['reply@reply.allaspectslandscape.com.au'],subject:'Re: Your estimate Q-10',...x}});
+const T=1e12;
+(async()=>{let db=mkdb(),fw=[],r;const fwd=async m=>{fw.push(m);return ''};
+ const mail=(o)=>async()=>({from:'Jane Citizen <jane@example.com>',to:['reply@reply.allaspectslandscape.com.au'],subject:'Re: Your estimate Q-10',text:'Yes please go ahead, Tuesday works.\n\nOn Fri, 25 Dec 2026 at 4:20 pm All Aspects Landscapes <harry@x> wrote:\n> Hi Jane,\n> Please find your estimate',headers:{},attachments:[],...o});
+ r=await mailIn(db,ev('e-1'),mail(),fwd,T);const a=db.S.acts.get('ine1');
+ ok('reply matched by sender address lands on the client as an inbound email',r.body.matched&&a&&a.contactId==='abc123'&&a.dir==='in'&&a.type==='email'&&a.subject==='Re: Your estimate Q-10',a);
+ ok('only what the client wrote is kept, quoted copy dropped',a.text==='Yes please go ahead, Tuesday works.',a.text);
+ ok('alert raised and copy sent to your email with reply-to the client',[...db.S.alerts.values()].some(x=>/Jane Citizen replied by email/.test(x.text))&&fw.length===1&&fw[0].to==='harry@allaspectslandscape.com.au'&&fw[0].replyTo==='jane@example.com'&&/Jane Citizen replied/.test(fw[0].subject),fw[0]);
+ r=await mailIn(db,ev('e-1'),mail(),fwd,T);ok('same email delivered twice is saved once',r.body.already&&db.S.acts.size===1&&fw.length===1);
+ r=await mailIn(db,ev('e-2',{from:'partner@other.com',to:['reply+cabc123@reply.allaspectslandscape.com.au']}),mail({from:'partner@other.com',to:['reply+cabc123@reply.allaspectslandscape.com.au'],text:'Replying from my husband\'s email'}),fwd,T);
+ ok('reply from a different address still lands on the right client (id in the reply address)',r.body.contact==='abc123'&&db.S.acts.get('ine2').contactId==='abc123');
+ r=await mailIn(db,ev('e-3',{from:'dup@example.com'}),mail({from:'dup@example.com',text:'hi'}),fwd,T);ok('two clients share an email: goes to the most recent one',r.body.contact==='new1');
+ const n=db.S.acts.size;r=await mailIn(db,ev('e-4',{from:'stranger@spam.com'}),mail({from:'stranger@spam.com',text:'buy seo'}),fwd,T);
+ ok('unknown sender: not added to Inbox, alert + copy only',r.body.matched===false&&db.S.acts.size===n&&[...db.S.alerts.values()].some(x=>/stranger@spam.com/.test(x.text))&&/not a client/.test(fw[fw.length-1].text));
+ const f0=fw.length;r=await mailIn(db,ev('e-5',{from:'harry@allaspectslandscape.com.au'}),mail({from:'Harry <Harry@allaspectslandscape.com.au>'}),fwd,T);ok('email from your own address ignored (no loop)',r.body.skipped==='own address'&&fw.length===f0&&db.S.acts.size===n);
+ r=await mailIn(db,ev('e-6'),mail({headers:{'auto-submitted':'auto-replied'},text:'I am out of office'}),fwd,T);ok('out-of-office auto reply ignored',r.body.skipped==='auto reply'&&db.S.acts.size===n);
+ r=await mailIn(db,ev('e-7'),mail({text:null,html:'<div>Sounds good &amp; thanks<br>Jane</div><blockquote>old email</blockquote>',attachments:[{filename:'hedge.jpg',content_disposition:'attachment'},{filename:'logo.png',content_disposition:'inline'}]}),fwd,T);
+ ok('HTML-only email read as text; photo attachment noted, inline logo ignored',db.S.acts.get('ine7').text==='Sounds good & thanks\nJane\n\n📎 hedge.jpg',db.S.acts.get('ine7').text);
+ r=await mailIn(db,ev('e-8'),async()=>null,fwd,T);ok('email service unreachable: asks Resend to retry, saves nothing',r.status===502&&!db.S.acts.get('ine8'));
+ r=await mailIn(db,{type:'email.sent',data:{email_id:'x'}},mail(),fwd,T);ok('other event types ignored',r.body.skipped);
+ ok('Outlook-style quoted block dropped',mi_newText('Thanks Harry\n\nFrom: All Aspects <h@x>\nSent: Friday\nTo: me\nSubject: x\nbody')==='Thanks Harry');
+ // signature
+ const wrap=fs.readFileSync(__dirname+'/crm-mail-in-wrap.ts','utf8');const a1=wrap.indexOf('async function signedOk'),b1=wrap.indexOf('Deno.serve');const sm={exports:{}};
+ const secret='whsec_'+Buffer.from('supersecretkey-1234567890').toString('base64');new Function('module','Deno','crypto','atob','btoa',wrap.slice(a1,b1)+'\nmodule.exports={signedOk};')(sm,{env:{get:k=>k==='RESEND_WEBHOOK_SECRET'?secret:''}},crypto.webcrypto,atob,btoa);
+ const body=JSON.stringify(ev('e-9')),id='msg_1',ts=String(Math.floor(Date.now()/1000));const sig='v1,'+crypto.createHmac('sha256',Buffer.from('supersecretkey-1234567890')).update(id+'.'+ts+'.'+body).digest('base64');
+ const req=(h)=>({headers:{get:k=>h[k]||null}});
+ ok('correctly signed webhook accepted',await sm.exports.signedOk(req({'svix-id':id,'svix-timestamp':ts,'svix-signature':'v1,wrong '+sig}),body));
+ ok('tampered body refused',!(await sm.exports.signedOk(req({'svix-id':id,'svix-timestamp':ts,'svix-signature':sig}),body+' ')));
+ ok('unsigned request refused',!(await sm.exports.signedOk(req({}),body)));
+ ok('old replayed request refused',!(await sm.exports.signedOk(req({'svix-id':id,'svix-timestamp':String(+ts-4000),'svix-signature':sig}),body)));
+ const h=fs.readFileSync(__dirname+'/handler.ts','utf8');const tr=new Function(h.match(/const tagReply = [^\n]*\n/)[0]+'return tagReply')();
+ ok('reply address carries the client id',tr('reply@reply.x.com.au','abc123')==='reply+cabc123@reply.x.com.au'&&tr('reply@x.com','')==='reply@x.com'&&tr('a+b@x.com','abc')==='a+b@x.com'&&tr('reply@x.com','bad id!')==='reply@x.com');
+ console.log(fails?fails+' FAILED':'ALL PASS')})();
