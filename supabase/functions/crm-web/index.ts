@@ -66,13 +66,13 @@ async function webLead(db, b, now) {
     const up = { ...c, need, web, lq: { ...(c.lq || {}), ...lq } }; if (!c.email) up.email = email; if (!c.address) up.address = address;
     if (!parked && (c.stage === 'new' || !c.stage)) { up.score = colour; up.scoreBy = 'web'; }
     await db.put('contacts', old.id, up);
-    await db.put('acts', uid(), { type: 'note', contactId: old.id, text: need + ' (filled in the website form again)', ts: now, dir: 'in' });
+    await db.put('acts', uid(), { type: 'note', contactId: old.id, text: need + ' (filled in the website form again)', ts: now });
     await db.put('alerts', uid(), { ts: now, text: (c.name || name) + ' filled in the website form again' + (parked ? ' (currently ' + (c.stage === 'outside' ? 'Outside service area' : c.stage === 'lost' ? 'Lost' : 'Do not disturb') + '). Call them if you want the job' : ''), contactId: old.id, read: false });
     return { status: 200, body: { ok: true, colour: parked ? 'yellow' : colour, lead: old.id, existing: true } };
   }
   const id = uid();
   await db.put('contacts', id, { name, phone, email, address, status: 'lead', source: 'website', created: now, stage: 'new', stageAt: now, score: colour, scoreBy: 'web', need, web, lq });
-  await db.put('acts', uid(), { type: 'note', contactId: id, text: need, ts: now, dir: 'in' });
+  await db.put('acts', uid(), { type: 'note', contactId: id, text: need, ts: now }); /* a note, not a reply from the client: a reply would switch off the instant new-lead message */
   await db.put('alerts', uid(), { ts: now, text: colour === 'yellow' ? name + ' needs a call before booking: ' + (h === '3-or-under' ? 'hedge 3 metres or under' : 'just price shopping') : name + ' came in from the website and can book a quote time online', contactId: id, read: false });
   return { status: 200, body: { ok: true, colour, lead: id } };
 }

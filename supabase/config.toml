@@ -15,3 +15,6 @@ verify_jwt = false
 
 [functions.crm-xero]
 verify_jwt = false
+
+[functions.crm-phone]
+verify_jwt = false
