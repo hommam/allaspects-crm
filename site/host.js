@@ -155,7 +155,7 @@ async function errFlush(){if(errBusy||!sb||!me)return;errBusy=true;
       const who=me.role==='owner'?'your':((me.email||'a staff member')+'’s');
       await sb.from('docs').insert({col:'alerts',id,data:{ts:Date.now(),read:false,kind:'error',text:'The CRM hit a problem on '+who+' screen ('+(x.view||'home')+'): '+x.msg.slice(0,160)+'. Tell Claude about this.',err:{...x,role:me.role,email:me.email||'',ver:(window.aalHost&&window.aalHost.version)||'',ua:navigator.userAgent.slice(0,160)}}})}}
   catch(e){}finally{errBusy=false}}
-function errNote(msg,src,line){msg=String(msg||'').replace(/\s+/g,' ').trim();if(!msg||ERR_SKIP.test(msg))return;
+function errNote(msg,src,line){msg=String(msg||'').replace(/\s+/g,' ').replace(/^Uncaught (\(in promise\) )?(Error: )?/,'').trim();if(!msg||ERR_SKIP.test(msg))return;
   if(src&&!String(src).startsWith(location.origin))return;
   errQ.push({msg:msg.slice(0,300),src:String(src||'').replace(location.origin,'').slice(0,80),line:line||0,view:(location.hash||'#home').slice(1,30)});if(errQ.length>5)errQ.shift();setTimeout(errFlush,1500)}
 window.addEventListener('error',e=>{if(e&&e.message)errNote(e.message,e.filename,e.lineno)});
