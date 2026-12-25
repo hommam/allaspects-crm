@@ -1,13 +1,4 @@
--- All Aspects CRM STAGING: one script that sets up the whole staging database.
--- Paste all of it into the STAGING project's SQL Editor and press Run. Safe to run more than once.
--- When Supabase warns about a table without Row Level Security, choose "Run and enable RLS".
--- The last result shows a key: copy it into the function secret CRM_TICK_KEY on the STAGING project.
 
--- ===== All Aspects CRM - Supabase setup step 1.sql =====
--- All Aspects CRM: Supabase setup, step 1 (database, staff roles, file storage)
--- Paste this whole file into Supabase > SQL Editor and press Run. It is safe to run more than once.
-
--- 1. Staff: who may sign in, and what role they have -------------------------
 create table if not exists public.staff (
   user_id   uuid primary key references auth.users(id) on delete cascade,
   email     text,
@@ -18,15 +9,12 @@ create table if not exists public.staff (
   created_at timestamptz not null default now()
 );
 
--- The role of the person making the request (null = no access)
 create or replace function public.my_role() returns text
 language sql stable security definer set search_path = public as $$
   select role from public.staff
   where user_id = auth.uid() and active and role <> 'pending'
 $$;
 
--- The first login ever created becomes the owner. Everyone after that starts as
--- "pending" (no access) until the owner gives them a role.
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
@@ -41,8 +29,6 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- 2. CRM records ------------------------------------------------------------
--- One table holds every CRM record, grouped by "col" (contacts, bookings, quotes...).
 create table if not exists public.docs (
   col        text not null,
   id         text not null,
@@ -64,7 +50,6 @@ drop trigger if exists docs_touch on public.docs;
 create trigger docs_touch before insert or update on public.docs
   for each row execute function public.docs_touch();
 
--- 3. Security rules ---------------------------------------------------------
 alter table public.staff enable row level security;
 alter table public.docs  enable row level security;
 
@@ -74,7 +59,6 @@ grant select, insert, update, delete on public.staff to authenticated;
 grant execute on function public.my_role() to authenticated;
 revoke execute on function public.handle_new_user() from public, anon, authenticated;
 
--- staff table: everyone sees their own row; the owner sees and manages all rows
 drop policy if exists staff_read  on public.staff;
 drop policy if exists staff_owner_insert on public.staff;
 drop policy if exists staff_owner_update on public.staff;
@@ -88,10 +72,6 @@ create policy staff_owner_update on public.staff for update to authenticated
 create policy staff_owner_delete on public.staff for delete to authenticated
   using (public.my_role() = 'owner' and user_id <> auth.uid());
 
--- CRM records:
---   owner: everything
---   other staff: read everything except invoices; add and change day-to-day records;
---                delete only their own timesheet lines
 drop policy if exists docs_read   on public.docs;
 drop policy if exists docs_insert on public.docs;
 drop policy if exists docs_update on public.docs;
@@ -114,13 +94,11 @@ create policy docs_delete on public.docs for delete to authenticated
   using (public.my_role() = 'owner'
          or (public.my_role() is not null and col = 'timesheets'));
 
--- 4. Live updates (so every device sees changes straight away) ---------------
 do $$ begin
   alter publication supabase_realtime add table public.docs;
 exception when duplicate_object then null; when undefined_object then null;
 end $$;
 
--- 5. File storage (job photos, hedge videos, PDFs) --------------------------
 insert into storage.buckets (id, name, public)
 values ('crm-files', 'crm-files', false)
 on conflict (id) do nothing;
@@ -135,14 +113,6 @@ create policy crm_files_insert on storage.objects for insert to authenticated
 create policy crm_files_delete on storage.objects for delete to authenticated
   using (bucket_id = 'crm-files' and public.my_role() = 'owner');
 
--- Done. You should see: "Success. No rows returned".
-
--- ===== All Aspects CRM - Supabase setup step 2.sql =====
--- All Aspects CRM: Supabase setup, step 2 (needed by the sign-in version of the CRM)
--- Paste this whole file into Supabase > SQL Editor and press Run. It is safe to run more than once.
-
--- 1. Change some fields of one record without replacing the whole record.
---    Runs with the caller's own access, so the step 1 security rules still apply.
 create or replace function public.doc_merge(p_col text, p_id text, p_patch jsonb) returns void
 language plpgsql security invoker set search_path = public as $$
 begin
@@ -154,16 +124,7 @@ end $$;
 revoke execute on function public.doc_merge(text, text, jsonb) from public, anon;
 grant  execute on function public.doc_merge(text, text, jsonb) to authenticated;
 
--- 2. Files (photos, videos, PDFs) open from a private-looking link with a long random name,
---    the same way they do in the CRM today. Only signed-in staff can upload.
 update storage.buckets set public = true where id = 'crm-files';
-
--- Done. You should see: "Success. No rows returned".
-
--- ===== Estimate link setup.sql =====
--- All Aspects CRM: lets a client open their estimate link and accept or decline it without logging in.
--- Paste this whole script into Supabase > SQL Editor and press Run. Safe to run more than once.
--- A client can only see one estimate, and only by its private link. Nothing else in the CRM is opened up.
 
 create or replace function public.pub_quote(p_id text) returns jsonb
 language sql stable security definer set search_path = ''
@@ -226,11 +187,6 @@ grant execute on function public.pub_quote(text) to anon, authenticated;
 grant execute on function public.pub_quote_answer(text, boolean) to anon, authenticated;
 
 create schema if not exists crm_private;
--- ===== Server automations setup.sql =====
--- All Aspects CRM: run the automations on the server every minute.
--- Paste this whole script into Supabase > SQL Editor and press Run. It is safe to run more than once.
--- It makes its own private key. Copy the key from the result box straight into the
--- function's secret called CRM_TICK_KEY. Do not paste the key anywhere else.
 
 create extension if not exists pg_cron with schema pg_catalog;
 grant usage on schema cron to postgres;
@@ -263,12 +219,6 @@ select cron.schedule(
   $job$
 );
 
-
--- ===== Email sending setup.sql =====
--- All Aspects CRM: send emails the moment they are created, instead of waiting for the next minute.
--- Paste this whole script into Supabase > SQL Editor and press Run. Safe to run more than once.
--- It shows no key and creates no table.
-
 grant usage on schema public to service_role;
 grant select, insert, update, delete on public.docs to service_role;
 
@@ -295,6 +245,4 @@ drop trigger if exists crm_mail_kick on public.docs;
 create trigger crm_mail_kick after insert or update on public.docs
   for each row execute function crm_private.mail_kick();
 
-
--- The private key for the timer. Copy it into the function secret CRM_TICK_KEY on the STAGING project. Do not paste it anywhere else.
 select key as "Copy this into the secret CRM_TICK_KEY" from crm_private.tick where id = 1;
