@@ -19,14 +19,14 @@ const dayLabel = (ymd) => new Intl.DateTimeFormat('en-AU', { weekday: 'long', da
 const activeB = (b) => b && b.date && b.time && b.status !== 'cancelled' && b.status !== 'noshow';
 const colourOf = (h, t) => (h === '3-or-under' && t === 'price-shopping') ? 'red' : (h === '3-or-under' || t === 'price-shopping') ? 'yellow' : 'green';
 
-/* free quote times: sales reps only, weekdays only, 50-minute visits, never inside the next hour */
+/* free quote times: exactly the sales reps' availability (weekends only if a rep ticked them), 50-minute visits, never inside the next hour */
 function freeSlots(team, bookings, now) {
   const out = [], n = sydney(now), reps = team.filter((t) => t.role === 'sales' && !t.archived && !/^alex\b/i.test(t.name || ''));
   for (let i = 0; i < LOOK_AHEAD && out.length < DAYS_SHOWN; i++) {
     const k = addDays(n.ymd, i), wd = weekday(k), taken = new Map();
-    if (wd > 4) continue;
     for (const r of reps) {
       const a = (r.avail || [])[wd]; if (a && !a.on) continue;
+      if (wd > 4 && !(a && a.on)) continue; /* a weekend day is offered only when that rep has ticked it in their availability */
       if ((r.timeOff || []).some((x) => k >= x.from && k <= (x.to || x.from))) continue;
       const st0 = a && !isNaN(mins(a.from)) ? mins(a.from) : 480, en0 = a && !isNaN(mins(a.to)) ? mins(a.to) : 1020;
       const busy = bookings.filter((b) => b.date === k && activeB(b) && (b.techs || []).includes(r.id)).map((b) => [mins(b.time), mins(b.time) + (+b.dur || 60)]);
