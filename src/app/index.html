@@ -806,11 +806,12 @@ textarea{min-height:90px;resize:vertical}
   <div id="c-refw" hidden><label for="c-ref">Referred by</label><input id="c-ref" autocomplete="off" placeholder="Who sent them to you?"></div>
   <label class="chk" hidden style="display:none!important"><input id="c-mkt" type="checkbox"> Happy to receive marketing texts and emails</label>
   <label class="chk" style="display:none!important"><input id="c-unsub" type="checkbox"> Unsubscribed — never send marketing</label>
-  <div class="lqbox"><b>Qualifying questions</b><small>These set the lead colour. The suburb comes from the address above.</small>
-  <div class="row"><div><label for="c-qh">Hedge height</label><select id="c-qh"><option value="">Not asked yet</option><option value="under3">Under 3m</option><option value="3to5">3–5m</option><option value="5plus">5m+</option><option value="unsure">Not sure</option></select></div>
-  <div><label for="c-qj">Job type</label><select id="c-qj"><option value="">Not asked yet</option><option value="trim">Trim</option><option value="reduce">Reduce height</option><option value="remove">Cut down to the ground</option><option value="other">Other</option></select></div></div>
-  <div class="row"><div><label for="c-qm">Can be home for the visit?</label><select id="c-qm"><option value="">Not asked yet</option><option value="yes">Yes</option><option value="no">No</option></select></div>
-  <div><label for="c-col">Lead colour</label><select id="c-col"><option value="">Set automatically</option><option value="green">Green</option><option value="yellow">Yellow</option><option value="red">Red</option></select></div></div></div>
+  <div class="lqbox"><b>Qualifying questions</b><small>The same two questions as the website form. They set the lead colour. The suburb comes from the address above.</small>
+  <div class="row"><div><label for="c-qh">Hedge height</label><select id="c-qh"><option value="">Not asked yet</option><option value="3-or-under">3 metres or under</option><option value="3-4">3–4 metres</option><option value="4plus">4+ metres</option></select></div>
+  <div><label for="c-qt">When do they need the work done?</label><select id="c-qt"><option value="">Not asked yet</option><option value="asap">As soon as possible</option><option value="2-4-weeks">Next 2–4 weeks</option><option value="price-shopping">Just price shopping</option></select></div></div>
+  <div class="row" hidden style="display:none"><div><label for="c-qj">Job type</label><select id="c-qj"><option value="">Not asked yet</option><option value="trim">Trim</option><option value="reduce">Reduce height</option><option value="remove">Cut down to the ground</option><option value="other">Other</option></select></div></div>
+  <div hidden style="display:none"><label for="c-qm">Can be home for the visit?</label><select id="c-qm"><option value="">Not asked yet</option><option value="yes">Yes</option><option value="no">No</option></select></div>
+  <div class="row"><div><label for="c-col">Lead colour</label><select id="c-col"><option value="">Set automatically</option><option value="green">Green</option><option value="yellow">Yellow</option><option value="red">Red</option></select></div></div></div>
   <label for="c-need">What they need</label><textarea id="c-need" placeholder="e.g. Hedge trim along the front fence, about 25m"></textarea>
   <label for="c-notes">Notes</label><textarea id="c-notes" placeholder="Access, pets, gate codes, preferences"></textarea>
   <div class="foot"><button type="button" class="btn g left" id="c-del" hidden>Delete</button><button type="button" class="btn g" data-close>Cancel</button><button class="btn p">Save client</button></div>
@@ -987,7 +988,7 @@ textarea{min-height:90px;resize:vertical}
   <div class="vhead"><div class="av" id="v-av"></div><div class="grow"><h2 id="v-name" style="margin:0"></h2><div class="vcon"><span id="v-phone"></span><span id="v-email"></span><span id="v-addr"></span></div><span id="v-meta" class="note"></span></div></div>
   <div class="meta" id="v-money" style="margin-top:12px"></div>
   <label for="v-stage">Pipeline stage</label><select id="v-stage"></select>
-  <label for="v-col">Lead colour</label><select id="v-col"><option value="">No colour</option><option value="green">Green: in area, 3m or taller, can be home</option><option value="yellow">Yellow: needs a call first</option><option value="red">Red: under 3m or outside our area</option></select>
+  <label for="v-col">Lead colour</label><select id="v-col"><option value="">No colour</option><option value="green">Green: in area, over 3m, not just price shopping</option><option value="yellow">Yellow: needs a call first</option><option value="red">Red: 3m or under and price shopping, or outside our area</option></select>
   <label class="chk"><input type="checkbox" id="v-hd"> <span><b>Harry to decide</b> — borderline suburb or special case</span></label>
   <div id="v-hdbox" hidden></div><div id="v-lead"></div>
   <label class="chk dndchk"><input type="checkbox" id="v-dnd"> <span><b>Do not disturb</b> — no texts, emails, calls or marketing</span></label>
@@ -1678,9 +1679,9 @@ Lead asks a question or pushes back: Objections page
 Anything unusual (partner, holiday, old client, stop calling...): Notes for every call page
 
 LEAD COLOURS
-Green: in our area, 3m or taller and can be home. Book them.
-Yellow: something needs checking first (suburb, height, the job, or they can't be home). Call them, sort it out, then book.
-Red: under 3m or outside our area. Don't call.
+Green: in our area, hedge over 3 metres and not just price shopping. Book them.
+Yellow: something needs checking first (suburb, hedge 3 metres or under, or just price shopping). Call them, sort it out, then book.
+Red: 3 metres or under and just price shopping, or outside our area. Don't call.
 Harry to decide: borderline suburb or special case. Tap it, tell them you'll call back today, and wait for Harry.
 Every lead's card tells you what to do for that lead. Set the colour after the call.
 
@@ -1970,18 +1971,23 @@ const scTag=c=>(colOf(c)?`<i class="sc ${colOf(c)}">${COLN[c.score]}</i>`:'')+(c
 const colOk=c=>true;
 function colChips(){const L=[['all','All colours'],['green','Green'],['yellow','Yellow'],['red','Red'],['none','No colour']],k=F.col||'all';document.querySelectorAll('[data-colf]').forEach(el=>{el.innerHTML=L.map(([v,l])=>`<button type="button" data-colk="${v}" class="${v}" aria-pressed="${k===v}">${l}</button>`).join('')})}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-colk]');if(!b)return;F.col=b.dataset.colk;delete PG.clients;render()});
-const QH={under3:'Under 3m',['3to5']:'3–5m',['5plus']:'5m+',unsure:'Not sure'},QJ={trim:'Trim',reduce:'Reduce height',remove:'Cut down to the ground',other:'Other'};
-const lqText=c=>{const q=c?.lq;if(!q)return '';return [q.suburb?'Suburb: '+(q.suburb==='other'?'Other (not on our list)':q.suburb):'',q.height?'Height: '+(QH[q.height]||q.height):'',q.job?'Needs: '+(QJ[q.job]||q.job):'',q.home?'Can be home: '+(q.home==='yes'?'Yes':'No'):''].filter(Boolean).join(' · ')};
-function lqScore(q,addr){if(!q||!q.height||!q.job||!q.home)return '';if(q.height==='under3')return 'red';return q.height==='unsure'||q.job==='other'||q.home==='no'||q.suburb==='other'||!(addr||'').trim()||outsideArea(addr)?'yellow':'green'}
+const QH={'3-or-under':'3 metres or under','3-4':'3–4 metres','4plus':'4+ metres',under3:'3 metres or under',['3to5']:'3–4 metres',['5plus']:'4+ metres',unsure:'Not sure'},QT={asap:'As soon as possible','2-4-weeks':'Next 2–4 weeks','price-shopping':'Just price shopping'},qhNorm=h=>({under3:'3-or-under',['3to5']:'3-4',['5plus']:'4plus',unsure:''})[h]??(h||''),QJ={trim:'Trim',reduce:'Reduce height',remove:'Cut down to the ground',other:'Other'};
+const lqText=c=>{const q=c?.lq;if(!q)return '';return [q.suburb?'Suburb: '+(q.suburb==='other'?'Other (not on our list)':q.suburb):'',q.height?'Height: '+(QH[q.height]||q.height):'',q.time?'When: '+(QT[q.time]||q.time):'',q.job?'Needs: '+(QJ[q.job]||q.job):'',q.home?'Can be home: '+(q.home==='yes'?'Yes':'No'):''].filter(Boolean).join(' · ')};
+/* same rule as the website lead form: 3 metres or under AND just price shopping = red; either one = yellow; otherwise green (yellow if the suburb is off our list) */
+function lqScore(q,addr){if(!q)return '';const h=qhNorm(q.height),t=q.time||'';
+  if(h&&t){const k=h==='3-or-under'&&t==='price-shopping'?'red':h==='3-or-under'||t==='price-shopping'?'yellow':'green';return k==='green'&&(q.suburb==='other'||!(addr||'').trim()||outsideArea(addr))?'yellow':k}
+  if(!q.height||!q.job||!q.home)return '';if(q.height==='under3')return 'red';return q.height==='unsure'||q.job==='other'||q.home==='no'||q.suburb==='other'||!(addr||'').trim()||outsideArea(addr)?'yellow':'green'}
 function leadTodo(c,b,kind){const q=c.lq||{},o=[];
   if(c.hd)return ['<b>Waiting on Harry.</b> Don’t call until he decides. He’ll send them back to your Call backs list or mark them out of area.'];
   if(kind==='confirm'){o.push(`<b>They booked online for ${esc(whenV(b))}.</b> Run Call 2: check the suburb and height, offer a sooner time, then tap Confirmed or Moved to a sooner time.`);o.push(c.photos?.length?'They sent a photo. Look at it first (it’s on their contact page).':'No photo yet. Ask them to reply to the confirmation email with a photo of the hedge.');return o}
   if(kind==='sooner'){return [`<b>Booked for ${esc(whenV(b))}.</b> Offer a sooner time. If they keep theirs, tap Keeps their time.`]}
   const k=colOf(c);
-  if(k==='red')return ['<b>Red: not a fit.</b> Under 3m or outside our area. Don’t call unless they contact us.'];
-  if(k==='green')return ['<b>Green: in our area, 3m or taller, can be home.</b> Go straight for the booking. Offer the two soonest times.'];
+  if(k==='red')return ['<b>Red: not a fit.</b> 3 metres or under and just price shopping, or outside our area. Don’t call unless they contact us.'];
+  if(k==='green')return ['<b>Green: in our area, over 3 metres, not just price shopping.</b> Go straight for the booking. Offer the two soonest times.'];
   if(k==='yellow'){
     if(q.suburb==='other'||(c.address&&outsideArea(c.address)))o.push('<b>Suburb isn’t on our list.</b> Ask which suburb. On the list: carry on and book. Close to our area: tap <b>Harry to decide</b> and tell them you’ll call back today. Clearly outside: tap Out of area.');
+    if(qhNorm(q.height)==='3-or-under')o.push('<b>Said the hedge is 3 metres or under.</b> Ask roughly how tall it is. Over 3m: book. 3m or under: tap Under 3 m / wrong job.');
+    if(q.time==='price-shopping')o.push('<b>Said they’re just price shopping.</b> Run Call 1 and go for the on-site quote booking. No prices over the phone.');
     if(q.height==='unsure')o.push('<b>Not sure of the height.</b> Ask roughly how tall it is. 3m or more: book. Under 3m: tap Under 3 m / wrong job. Still not sure: keep going, book it, and ask for a photo by email.');
     if(q.job==='other')o.push('<b>They chose “Other”.</b> Ask what needs doing. Tall hedge work: book. Garden, tree, stump or palm work: use the Objections wording, then tap Under 3 m / wrong job.');
     if(q.home==='no')o.push('<b>Said they can’t be home.</b> Use the “I can’t be home” answer under Objections, then book a time when they are home.');
@@ -2002,7 +2008,7 @@ function vaScore(){const w0=(d=>{d.setHours(0,0,0,0);return d.getTime()})(new Da
 function rCalls(){colChips();roleTiles();const G=callList(),q=($('cl-q').value||'').trim();$('cl-scripts').textContent=TECH?'Scripts':'Edit scripts';
   $('cl-score').innerHTML=vaScore().map(([v,l])=>`<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
   {const w0=empWkStart(new Date()),p=vaPerf(ymd(w0),ymd(addD(w0,6)));$('cl-bonus').innerHTML=`<div class="clbonus ${vaGrade(p)}"><b>${p.pct===null?'5-minute bonus':p.pct+'% called within '+VA_MIN+' minutes · '+vaLbl(vaGrade(p))}</b><span>${p.pct===null?`Call every new lead that arrives in your shift within ${VA_MIN} minutes. ${VA_TARGET}% or more for the week earns $${VA_BONUS}.`:`${p.ok} of ${p.n} in-shift lead${p.n===1?'':'s'} this week. ${p.earned?`On track for the $${VA_BONUS} bonus.`:`You need ${VA_TARGET}% or more for the $${VA_BONUS} bonus.`}`}</span></div>`}
-  const row=r=>{const c=r.c,sub=r.kind==='confirm'?'Booked online for '+whenV(r.b):r.kind==='sooner'?'Booked for '+whenV(r.b):[c.phone||'No mobile',suburbOf(c.address),r.c.cbAt&&!r.any?'Call back '+new Date(c.cbAt).toLocaleString('en-AU',{weekday:'short',hour:'numeric',minute:'2-digit'}):'',r.any?(STG[stageOf(c)]?.[1]||''):'Day '+r.age,r.tries?r.tries+' call'+(r.tries===1?'':'s'):'Not called yet',r.wait?'after 4:30pm':'',colOf(c)==='yellow'&&c.lq?[c.lq.suburb==='other'&&'check suburb',c.lq.height==='unsure'&&'check height',c.lq.job==='other'&&'check the job',c.lq.home==='no'&&'can’t be home'].filter(Boolean).join(', '):''].filter(Boolean).join(' · ');
+  const row=r=>{const c=r.c,sub=r.kind==='confirm'?'Booked online for '+whenV(r.b):r.kind==='sooner'?'Booked for '+whenV(r.b):[c.phone||'No mobile',suburbOf(c.address),r.c.cbAt&&!r.any?'Call back '+new Date(c.cbAt).toLocaleString('en-AU',{weekday:'short',hour:'numeric',minute:'2-digit'}):'',r.any?(STG[stageOf(c)]?.[1]||''):'Day '+r.age,r.tries?r.tries+' call'+(r.tries===1?'':'s'):'Not called yet',r.wait?'after 4:30pm':'',colOf(c)==='yellow'&&c.lq?[c.lq.suburb==='other'&&'check suburb',(c.lq.height==='unsure'||qhNorm(c.lq.height)==='3-or-under')&&'check height',c.lq.time==='price-shopping'&&'price shopping',c.lq.job==='other'&&'check the job',c.lq.home==='no'&&'can’t be home'].filter(Boolean).join(', '):''].filter(Boolean).join(' · ');
     return `<li><button class="rowbtn" data-vc="${r.kind}:${esc(r.b?r.b.id:c.id)}"${r.wait?' style="opacity:.6"':''}><div class="av">${esc(ini(c.name))}</div><div class="grow"><b>${esc(c.name)}${scTag(c)}</b><span>${esc(sub)}</span></div></button></li>`};
   const sec=(t,l)=>l.length?`<h3>${esc(t)}<em>${l.length}</em></h3><div class="card"><ul class="list">${l.slice(0,40).map(row).join('')}${l.length>40?`<li class="note" style="padding:10px 12px;color:#4a584d">and ${l.length-40} more</li>`:''}</ul></div>`:'';
   const html=q?(sec('Search results',G.found)||`<div class="card"><ul class="list">${empty('No matches','Try a name or mobile number.')}</ul></div>`)
@@ -2812,13 +2818,13 @@ function needClient(sel,kind,pre){if(sel.value!=='__new')return false;sel.closes
 let editC=null;
 function contactForm(c,pre){
   editC=c||null;$('fc-title').textContent=c?'Edit contact':pre?.lead?'New lead':'New contact';
-  $('c-name').value=c?.name||'';$('c-status').value=c?.status||'lead';$('c-phone').value=c?.phone||'';$('c-email').value=c?.email||'';$('c-addr').value=c?.address||'';$('c-source').value=c?.source||'';$('c-ref').value=c?.refBy||'';$('c-refw').hidden=$('c-source').value!=='referral';$('c-mkt').checked=!!c?.marketing;$('c-unsub').checked=!!c?.unsub;$('c-notes').value=c?.notes||'';$('c-need').value=c?.need||'';$('c-qh').value=c?.lq?.height||'';$('c-qj').value=c?.lq?.job||'';$('c-qm').value=c?.lq?.home||'';$('c-col').value=c?.scoreBy==='manual'?colOf(c):'';
+  $('c-name').value=c?.name||'';$('c-status').value=c?.status||'lead';$('c-phone').value=c?.phone||'';$('c-email').value=c?.email||'';$('c-addr').value=c?.address||'';$('c-source').value=c?.source||'';$('c-ref').value=c?.refBy||'';$('c-refw').hidden=$('c-source').value!=='referral';$('c-mkt').checked=!!c?.marketing;$('c-unsub').checked=!!c?.unsub;$('c-notes').value=c?.notes||'';$('c-need').value=c?.need||'';$('c-qh').value=qhNorm(c?.lq?.height);$('c-qt').value=c?.lq?.time||'';$('c-qj').value=c?.lq?.job||'';$('c-qm').value=c?.lq?.home||'';$('c-col').value=c?.scoreBy==='manual'?colOf(c):'';
   $('c-del').hidden=!c;dupCheck();open('d-contact');setTimeout(()=>$('c-name').focus(),50);
 }
 $('f-contact').addEventListener('submit',async e=>{
   e.preventDefault();const name=$('c-name').value.trim();if(!name)return;
   const o={...(editC||{created:Date.now()}),name,status:$('c-status').value,phone:$('c-phone').value.trim(),email:$('c-email').value.trim(),address:$('c-addr').value.trim(),source:$('c-source').value,refBy:$('c-source').value==='referral'?$('c-ref').value.trim():'',marketing:$('c-mkt').checked,unsub:$('c-unsub').checked,notes:$('c-notes').value.trim(),need:$('c-need').value.trim()};
-  {const lq={...(editC?.lq||{}),height:$('c-qh').value,job:$('c-qj').value,home:$('c-qm').value};lq.suburb=o.address&&outsideArea(o.address)?'other':(suburbOf(o.address)||(lq.suburb==='other'?'':lq.suburb)||'');if(lq.height||lq.job||lq.home||lq.suburb==='other')o.lq=lq;if(!editC&&!$('c-col').value&&lq.suburb==='other'&&!lqScore(o.lq,o.address))o.score='yellow';const man=$('c-col').value,auto=lqScore(o.lq,o.address);if(man){o.score=man;o.scoreBy='manual'}else if(auto){o.score=auto;delete o.scoreBy;if(!editC&&auto==='red'){o.stage='outside';o.stageAt=Date.now();o.dnd=true;o.dndAuto=true}}}
+  {const lq={...(editC?.lq||{}),height:$('c-qh').value||(editC?.lq?.height==='unsure'?'unsure':''),time:$('c-qt').value,job:$('c-qj').value,home:$('c-qm').value};lq.suburb=o.address&&outsideArea(o.address)?'other':(suburbOf(o.address)||(lq.suburb==='other'?'':lq.suburb)||'');if(lq.height||lq.time||lq.job||lq.home||lq.suburb==='other')o.lq=lq;if(!editC&&!$('c-col').value&&lq.suburb==='other'&&!lqScore(o.lq,o.address))o.score='yellow';const man=$('c-col').value,auto=lqScore(o.lq,o.address);if(man){o.score=man;o.scoreBy='manual'}else if(auto){o.score=auto;delete o.scoreBy;if(!editC&&auto==='red'){o.stage='outside';o.stageAt=Date.now();o.dnd=true;o.dndAuto=true}}}
   $('d-contact').close();const id=await put('contacts',o);
   if(!o.phone&&!o.email)alertBar(`${name} was saved with no mobile or email, so texts and emails can’t reach them.`);
   if(!editC){log('request',id,'New lead'+(o.source?' ('+SRC[o.source]+')':''));$('f-contact').reset();if(afterContact){const{kind,pre}=afterContact;afterContact=null;FORMS[kind](null,{...(pre||{}),contactId:id})}}
