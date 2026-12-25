@@ -1,4 +1,5 @@
 # Tells Supabase which functions to publish from this repo when it changes.
+# The website lead function (crm-web) is left out here until the website is switched over.
 # Every function checks its own caller (timer key, signed webhook, signed-in owner or allowed website), so Supabase's login check is off.
 
 [functions.crm-tick]
@@ -8,7 +9,4 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.crm-mail-in]
-verify_jwt = false
-
-[functions.crm-web]
 verify_jwt = false
