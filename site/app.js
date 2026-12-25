@@ -1971,7 +1971,7 @@ $('f-set').addEventListener('submit',async e=>{e.preventDefault();
 $('qdocs').addEventListener('click',async e=>{const b=e.target.closest('[data-qdoc-rm]');if(!b)return;const l=[...(S.settings.quoteDocs||[])];l.splice(+b.dataset.qdocRm,1);S.settings.quoteDocs=l;await saveSettings()});
 $('qdoc-add').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const a=await claude.use('assets');const up=await a.upload(new Blob([await f.arrayBuffer()],{type:'application/pdf'}));S.settings.quoteDocs=[...(S.settings.quoteDocs||[]),{id:up.id,name:f.name}];await saveSettings()}catch(x){alertBar('Couldn’t upload that PDF')}});
 let editM=null;
-function teamForm(t,role){editM=t||null;$('m-name').value=t?.name||'';{const ex=teamNames(),nx=nextTeam();$('m-crew').innerHTML='<option value="">No team</option>'+ex.map(c=>`<option value="${esc(c)}">${esc(c)} – ${esc(LT().filter(x=>x.crew===c&&x.id!==t?.id).map(x=>x.name).join(', ')||'empty')}</option>`).join('')+`<option value="${esc(nx)}">+ New team (${esc(nx)})</option>`;$('m-crew').value=t?.crew||''}$('m-role').value=t?.role||role||'tech';$('m-phone').value=t?.phone||'';$('m-email').value=t?.email||'';
+function teamForm(t,role){editM=t||null;{const iw=$('m-invw'),can=!t&&!!(window.aalHost&&window.aalHost.role==='owner'&&window.aalHost.invite);iw.hidden=!can;iw.style.display=can?'flex':'none';$('m-inv').checked=can}$('m-name').value=t?.name||'';{const ex=teamNames(),nx=nextTeam();$('m-crew').innerHTML='<option value="">No team</option>'+ex.map(c=>`<option value="${esc(c)}">${esc(c)} – ${esc(LT().filter(x=>x.crew===c&&x.id!==t?.id).map(x=>x.name).join(', ')||'empty')}</option>`).join('')+`<option value="${esc(nx)}">+ New team (${esc(nx)})</option>`;$('m-crew').value=t?.crew||''}$('m-role').value=t?.role||role||'tech';$('m-phone').value=t?.phone||'';$('m-email').value=t?.email||'';
   const used=LT().map(x=>x.color);const def=t?.color||(COLORS.find(c=>!used.includes(c[0]))||COLORS[0])[0];
   $('m-color').innerHTML=COLORS.map(([v,l])=>`<option value="${v}"${v===def?' selected':''}>${l}</option>`).join('');$('m-del').hidden=!t;$('m-del').textContent=t?.archived?'Restore':'Archive';delete $('m-del').dataset.lbl;drawAv(t?.avail);$('m-availw').hidden=$('m-role').value!=='sales';open('d-team')}
 const teamNames=()=>[...new Set(LT().map(x=>(x.crew||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
@@ -1986,7 +1986,11 @@ $('team-add-rep').addEventListener('click',()=>teamForm(null,'sales'));
 $('f-team').addEventListener('submit',async e=>{e.preventDefault();$('d-team').close();const crew=$('m-crew').value.trim();let color=$('m-color').value;
   const others=crew?teamMembers(crew).filter(x=>x.id!==editM?.id):[];if(others.length&&editM?.crew!==crew)color=others[0].color;
   const m0=editM,nm=$('m-name').value.trim();
-  await put('team',{...(editM||{}),name:nm,role:$('m-role').value,crew,phone:$('m-phone').value.trim(),email:$('m-email').value.trim(),color,avail:readAv()});
+  const invEm=$('m-email').value.trim(),wantInv=!editM&&!$('m-invw').hidden&&$('m-inv').checked;
+  const newId=await put('team',{...(editM||{}),name:nm,role:$('m-role').value,crew,phone:$('m-phone').value.trim(),email:invEm,color,avail:readAv()});
+  if(wantInv){if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(invEm))alertBar(nm+' was added, but no invite was sent because there is no email address. Open their record to send one.');
+    else if(!newId)alertBar(nm+' was added. Open their record to send the login invite.');
+    else{alertBar('Sending '+nm+' their login invite…');window.aalHost.invite(newId,invEm).then(r=>alertBar('Login invite emailed to '+((r&&r.email)||invEm)+'.')).catch(e=>alertBar(nm+' was added, but the invite didn’t send: '+((e&&e.message)||'try again from their record')))}}
   for(const o of others)if(o.color!==color)await put('team',{...o,color});
   if(m0&&(m0.crew||'').trim()!==crew){const id=m0.id,up=upJobs(id).filter(b=>!b.visit),oi=others.map(x=>x.id);
     const join=oi.length?S.bookings.filter(b=>!b.visit&&b.date&&b.date>=today()&&activeJ(b)&&b.status!=='done'&&!(b.techs||[]).includes(id)&&oi.some(i=>(b.techs||[]).includes(i))):[];
