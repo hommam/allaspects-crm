@@ -142,6 +142,24 @@ function afterLoad(){
   if(me.role!=='owner'&&ex){const lbl=()=>{const nm=colMap('team').get(me.member)?.name||me.email||'Signed in',want=nm+' · Sign out';if(ex.textContent!==want)ex.textContent=want};lbl();setTimeout(lbl,1500);new MutationObserver(lbl).observe(ex,{childList:true,characterData:true,subtree:true});
     ex.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();if(confirm('Sign out of the CRM on this device?'))signOut()},true)}
   if(me.role==='owner'){const more=document.querySelector('#d-more ul.create');if(more){const li=document.createElement('li');li.innerHTML=`<button type="button" id="aal-out"><div><b>Sign out</b><span>${esc(me.email||'')}</span></div></button>`;more.appendChild(li);li.firstChild.addEventListener('click',()=>{if(confirm('Sign out of the CRM on this device?'))signOut()})}}
-  const sync=$('sync');if(sync)sync.textContent='Signed in as '+(me.email||'')}
+  const sync=$('sync');if(sync)sync.textContent='Signed in as '+(me.email||'');
+  loadVersion();errFlush()}
+/* ---------- the CRM reports its own errors to the owner's bell ---------- */
+const ERR_SKIP=/ResizeObserver loop|^Script error\.?$|Failed to fetch|NetworkError|Load failed|network connection|The operation was aborted|AbortError|JWT expired|Extension context|chrome-extension:|moz-extension:/i;
+const errQ=[];let errBusy=false;
+function errDay(){try{const d=new Date().toISOString().slice(0,10),j=JSON.parse(localStorage.getItem('aal_err')||'{}');return j.d===d?j:{d,n:0,seen:[]}}catch(e){return {d:'',n:0,seen:[]}}}
+async function errFlush(){if(errBusy||!sb||!me)return;errBusy=true;
+  try{while(errQ.length){const x=errQ.shift(),day=errDay(),key=x.msg.slice(0,80);if(day.n>=3||day.seen.includes(key))continue;
+      day.n++;day.seen.push(key);try{localStorage.setItem('aal_err',JSON.stringify(day))}catch(e){}
+      const id='err'+[...crypto.getRandomValues(new Uint8Array(9))].map(b=>'abcdefghijkmnpqrstuvwxyz23456789'[b%32]).join('');
+      const who=me.role==='owner'?'your':((me.email||'a staff member')+'’s');
+      await sb.from('docs').insert({col:'alerts',id,data:{ts:Date.now(),read:false,kind:'error',text:'The CRM hit a problem on '+who+' screen ('+(x.view||'home')+'): '+x.msg.slice(0,160)+'. Tell Claude about this.',err:{...x,role:me.role,email:me.email||'',ver:(window.aalHost&&window.aalHost.version)||'',ua:navigator.userAgent.slice(0,160)}}})}}
+  catch(e){}finally{errBusy=false}}
+function errNote(msg,src,line){msg=String(msg||'').replace(/\s+/g,' ').replace(/^Uncaught (\(in promise\) )?(Error: )?/,'').trim();if(!msg||ERR_SKIP.test(msg))return;
+  if(src&&!String(src).startsWith(location.origin))return;
+  errQ.push({msg:msg.slice(0,300),src:String(src||'').replace(location.origin,'').slice(0,80),line:line||0,view:(location.hash||'#home').slice(1,30)});if(errQ.length>5)errQ.shift();setTimeout(errFlush,1500)}
+window.addEventListener('error',e=>{if(e&&e.message)errNote(e.message,e.filename,e.lineno)});
+window.addEventListener('unhandledrejection',e=>{const r=e&&e.reason;errNote(r&&(r.message||r),r&&r.stack&&(r.stack.match(/https?:\/\/[^\s)]+/)||[''])[0])});
+async function loadVersion(){try{const r=await fetch('version.txt',{cache:'no-store'});if(!r.ok)return;const t=(await r.text()).split('\n')[0].trim().slice(0,120);if(t&&window.aalHost){window.aalHost.version=t;window.dispatchEvent(new Event('aal-version'))}}catch(e){}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else start();
 })();

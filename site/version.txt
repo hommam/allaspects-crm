@@ -1,1 +1,1 @@
-Build 2 - 25 Dec 2026, 4:08pm - connection file picks database by address; file links by address
+Build 3 - 25 Dec 2026, 5:20pm - version shown in Settings, the CRM reports its own errors, backup status

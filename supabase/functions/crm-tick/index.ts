@@ -285,7 +285,7 @@ function mailHtml(text, biz, main) {
   const sig = '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;border-top:2px solid #4fb849"><tr>' +
     '<td style="padding:14px 16px 0 0;vertical-align:top"><img src="' + site + '/logo.png" alt="' + escH(biz) + '" width="92" style="display:block;border:0"></td>' +
     '<td style="padding:14px 0 0 0;vertical-align:top;' + F + ';font-size:14px;line-height:1.5;color:#17241a">' +
-    '<div style="font-size:16px;font-weight:bold;color:#17241a">' + escH(name) + '</div>' + row(escH(biz)) +
+    '<div style="font-size:16px;font-weight:bold;color:#17241a">' + escH(name) + '</div>' + '<div style="color:#17241a"><span style="color:#17241a">' + escH(biz) + '</span></div>' +
     (phone ? row(a2('tel:' + phone.replace(/[^\d+]/g, ''), phone)) : '') + (email ? row(a2('mailto:' + email, email)) : '') + (web ? row(a2('https://' + web, web)) : '') +
     (abnTxt ? '<div style="font-size:12px;color:#3a463d;margin-top:4px">ABN ' + escH(abnTxt) + '</div>' : '') + '</td></tr></table>';
   return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"></head><body style="margin:0;padding:0;background:#ffffff">' +
@@ -418,6 +418,40 @@ async function tick(sb) {
   }
 }
 
+/* ---------- nightly backup: every record saved to a private storage folder, last 30 nights kept ---------- */
+const BACKUP_BUCKET = 'crm-backups', BACKUP_KEEP = 30;
+async function nightlyBackup(sb, force) {
+  const p = {}; new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false }).formatToParts(new Date()).forEach((x) => p[x.type] = x.value);
+  const today = p.year + '-' + p.month + '-' + p.day, hour = +p.hour % 24;
+  const st = (await getDoc(sb, 'settings', 'backup')) || {};
+  if (!force && (st.last === today || hour < 2 || (st.triedAt && Date.now() - st.triedAt < 30 * 60000))) return null;
+  await putDoc(sb, 'settings', 'backup', { ...st, triedAt: Date.now() });
+  try {
+    const docs = [];
+    for (let from = 0; ; from += 1000) { const { data, error } = await sb.from('docs').select('col,id,data,updated_at').order('col').order('id').range(from, from + 999); if (error) throw new Error(error.message); docs.push(...(data || [])); if (!data || data.length < 1000) break; }
+    const { data: staff, error: e2 } = await sb.from('staff').select('user_id,email,role,member_id,active'); if (e2) throw new Error(e2.message);
+    const body = JSON.stringify({ made: new Date().toISOString(), day: today, docs, staff: staff || [] });
+    const mk = await sb.storage.createBucket(BACKUP_BUCKET, { public: false });
+    if (mk.error && !/exist/i.test(mk.error.message || '')) throw new Error('could not make the backup folder: ' + mk.error.message);
+    const up = await sb.storage.from(BACKUP_BUCKET).upload(today + '.json', new Blob([body], { type: 'application/json' }), { upsert: true, contentType: 'application/json' });
+    if (up.error) throw new Error('could not save the backup: ' + up.error.message);
+    const chk = await sb.storage.from(BACKUP_BUCKET).download(today + '.json');
+    if (chk.error) throw new Error('saved, but could not read it back: ' + chk.error.message);
+    const back = JSON.parse(await chk.data.text());
+    if (!back || !Array.isArray(back.docs) || back.docs.length !== docs.length) throw new Error('saved, but the copy read back does not match');
+    const ls = await sb.storage.from(BACKUP_BUCKET).list('', { limit: 1000 });
+    const old = ((ls.data || []).map((f) => f.name).filter((n) => /^\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().reverse()).slice(BACKUP_KEEP);
+    if (old.length) await sb.storage.from(BACKUP_BUCKET).remove(old);
+    const kept = Math.min(BACKUP_KEEP, (ls.data || []).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f.name)).length);
+    const out = { last: today, at: Date.now(), rows: docs.length, bytes: body.length, kept, ok: true };
+    await putDoc(sb, 'settings', 'backup', out);
+    return out;
+  } catch (e) {
+    const msg = String((e && e.message) || e).slice(0, 200);
+    await putDoc(sb, 'settings', 'backup', { ...st, triedAt: Date.now(), ok: false, error: msg, errorAt: Date.now() });
+    return { ok: false, error: msg };
+  }
+}
 Deno.serve(async (req) => {
   const want = Deno.env.get('CRM_TICK_KEY') || '';
   if (!want || req.headers.get('x-crm-key') !== want) return json({ ok: false, error: 'not allowed' }, 401);
@@ -426,8 +460,10 @@ Deno.serve(async (req) => {
   const sb = createClient(Deno.env.get('SUPABASE_URL'), key, { auth: { persistSession: false, autoRefreshToken: false } });
   let only = '';
   try { only = String(((await req.json()) || {}).only || ''); } catch (_e) { /* empty body */ }
-  const t = only === 'send' ? { status: 200, body: { ok: true } } : await tick(sb);
+  const t = only === 'send' || only === 'backup' ? { status: 200, body: { ok: true } } : await tick(sb);
   let mail;
   try { mail = await sendMail(sb); } catch (e) { mail = { error: String((e && e.message) || e).slice(0, 200) }; }
-  return json({ ...t.body, mail }, t.status);
+  let backup = null;
+  try { backup = await nightlyBackup(sb, only === 'backup'); } catch (e) { backup = { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }
+  return json({ ...t.body, mail, backup }, t.status);
 });
