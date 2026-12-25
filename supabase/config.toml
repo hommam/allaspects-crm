@@ -10,3 +10,6 @@ verify_jwt = false
 
 [functions.crm-mail-in]
 verify_jwt = false
+
+[functions.crm-xero]
+verify_jwt = false

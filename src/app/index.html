@@ -680,6 +680,16 @@ main #v-settings #f-set input::placeholder,main #v-settings #f-set textarea::pla
         <label for="ml-reply">Client replies go to <small style="font-weight:400;color:#3a463d">(leave empty to use your normal email)</small></label><input id="ml-reply" type="email" autocomplete="off" placeholder="reply@reply.yourbusiness.com.au">
         <div class="acts" style="margin-top:12px;justify-content:flex-start;gap:8px;flex-wrap:wrap"><button type="button" class="btn p s" id="ml-save">Save</button><button type="button" class="btn g s" id="ml-try" style="color:#17241a;background:#eef3ea;border:1px solid #b9c6b3">Send me a test email</button></div>
       </div></div>
+      <div id="xero-box" hidden><div class="bar"><h2>Xero</h2></div><div class="card sec mlbox" style="padding:14px;color:#17241a;background:#fff">
+        <p id="xr-st" style="margin:0 0 10px;color:#17241a;font-size:14.5px;line-height:1.45"></p>
+        <div id="xr-map" hidden>
+          <label for="xr-sales">Sales account for invoices</label><select id="xr-sales"></select>
+          <label for="xr-transfer">Direct transfers are paid into</label><select id="xr-transfer"></select>
+          <label for="xr-cash">Cash payments are paid into</label><select id="xr-cash"></select>
+        </div>
+        <div class="acts" style="margin-top:12px;justify-content:flex-start;gap:8px;flex-wrap:wrap"><button type="button" class="btn p s" id="xr-connect">Connect to Xero</button><button type="button" class="btn p s" id="xr-save" hidden>Save accounts</button><button type="button" class="btn g s" id="xr-sync" hidden style="color:#17241a;background:#eef3ea;border:1px solid #b9c6b3">Copy to Xero now</button><button type="button" class="btn g s" id="xr-off" hidden style="color:#17241a;background:#eef3ea;border:1px solid #b9c6b3">Disconnect</button></div>
+        <p id="xr-msg" style="margin:10px 0 0;font-size:14px;color:#3a463d" hidden></p>
+      </div></div>
       <div class="bar"><h2>Backup</h2></div>
       <div class="card sec" style="padding:14px;color:#17241a"><p style="margin:0 0 10px;color:#3f4d42;font-size:14px">Download everything in the CRM as one file, or load a backup file into this CRM.</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn p s" id="bk-save">Download backup</button><label class="btn g s" for="bk-file" style="cursor:pointer">Import backup</label><input type="file" id="bk-file" accept="application/json,.json" hidden></div><p class="note" id="bk-msg" style="color:#17241a;margin:10px 0 0"></p></div>
       <div class="bar"><h2>Tech mode</h2></div>
@@ -2326,6 +2336,28 @@ async function mailBox(){const box=$('mail-box');if(!box)return;if(TECH||!window
   if(MAIL.replyTo){const li=st?.lastIn;t+='<br><b>Replies:</b> come into the CRM Inbox, with a copy to your email.'+(li?' Last one '+esc(new Date(li.at).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}))+' from '+esc(li.from||'')+(li.kept?'.':' (not added: '+esc(li.why||'')+').'):' None received yet.')}
   else t+='<br><b>Replies:</b> go to your normal email, not the CRM Inbox.';
   setHTML($('ml-st'),t)}
+let XR_ACC=null,XR_ST=null;
+const xrMsg=(t,bad)=>{const m=$('xr-msg');m.hidden=!t;m.textContent=t||'';m.style.color=bad?'#8a1c13':'#12411c';m.style.fontWeight=bad?'600':'400'};
+async function xeroBox(){const box=$('xero-box');if(!box)return;const H=window.aalHost;if(TECH||!H||H.role!=='owner'||!H.xero||!db){box.hidden=true;return}box.hidden=false;
+  let st=null;try{const a=await db.doc('settings/xero').get();st=a?.exists?a.data():null}catch(e){}XR_ST=st;
+  const on=!!(st&&st.connected),need=!!(st&&st.needsReconnect),mapped=!!(st&&st.map&&st.map.sales&&st.map.transfer&&st.map.cash),n=Date.now();
+  const ago=t=>{const x=Math.max(0,Math.round((n-t)/1000));return x<90?'just now':x<5400?Math.round(x/60)+' minutes ago':x<172800?Math.round(x/3600)+' hours ago':Math.round(x/86400)+' days ago'};
+  let t;if(!on)t='<b>Not connected.</b> Connect to copy clients and invoices into Xero and record payments there.';
+  else if(need)t='<b>Xero needs to be connected again.</b> Nothing is being copied until you press Reconnect. Invoices sent in the meantime will go across afterwards.';
+  else if(!mapped)t='<b>Connected to '+esc(st.org||'Xero')+'.</b> Choose the three accounts below and save. Nothing is copied until you do.';
+  else{t='<b>Connected to '+esc(st.org||'Xero')+'.</b> Invoices are copied when you send them, and payments when you mark them paid.'+(st.lastSync?' Last copied '+ago(st.lastSync)+'.':' Nothing copied yet.')+' '+(st.pushed||0)+' invoice'+((st.pushed||0)===1?'':'s')+' and '+(st.paid||0)+' payment'+((st.paid||0)===1?'':'s')+' so far.';
+    if(st.waiting)t+=' '+st.waiting+' waiting.';if(st.problems)t+='<br><span style="color:#8a1c13;font-weight:600">'+st.problems+' invoice'+(st.problems===1?'':'s')+' could not be copied. Open '+(st.problems===1?'it':'them')+' in Payment to see why.</span>'}
+  if(on&&st.lastError&&!need)t+='<br><span style="color:#8a1c13;font-weight:600">'+esc(st.lastError)+'</span>';
+  setHTML($('xr-st'),t);$('xr-connect').textContent=need?'Reconnect to Xero':on?'Connect a different organisation':'Connect to Xero';$('xr-connect').hidden=on&&!need&&mapped;$('xr-off').hidden=!on;$('xr-sync').hidden=!(on&&!need&&mapped);
+  const showMap=on&&!need;$('xr-map').hidden=!showMap;$('xr-save').hidden=!showMap;
+  if(showMap&&!XR_ACC&&!box.dataset.loading){box.dataset.loading='1';try{XR_ACC=await H.xero('accounts')}catch(e){xrMsg(e.message||'Couldn’t read your Xero accounts.',true)}delete box.dataset.loading}
+  if(showMap&&XR_ACC){const fill=(id,list,cur,what)=>{const el=$(id);if(document.activeElement===el)return;el.innerHTML='<option value="">Choose '+what+'</option>'+list.map(a=>`<option value="${esc(a.id)}">${esc(a.label)}</option>`).join('');el.value=list.some(a=>a.id===cur)?cur:''};
+    fill('xr-sales',XR_ACC.sales||[],st.map?.sales,'the sales account');fill('xr-transfer',XR_ACC.money||[],st.map?.transfer,'an account');fill('xr-cash',XR_ACC.money||[],st.map?.cash,'an account')}}
+$('xr-connect').addEventListener('click',async()=>{if(locked('xrc',4000))return;xrMsg('Opening Xero…');try{const r=await window.aalHost.xero('start');XR_ACC=null;location.href=r.url}catch(e){xrMsg(e.message||'Couldn’t start the Xero connection.',true)}});
+$('xr-save').addEventListener('click',async()=>{if(locked('xrs',2000))return;const v=id=>$(id).value,nm=id=>$(id).selectedOptions[0]?.textContent||'';if(!v('xr-sales')||!v('xr-transfer')||!v('xr-cash')){xrMsg('Choose all three accounts first.',true);return}
+  try{await window.aalHost.xero('map',{map:{sales:v('xr-sales'),transfer:v('xr-transfer'),cash:v('xr-cash')},names:{sales:nm('xr-sales'),transfer:nm('xr-transfer'),cash:nm('xr-cash')}});xrMsg('Accounts saved. Invoices you send from now on are copied to Xero.');xeroBox()}catch(e){xrMsg(e.message||'Couldn’t save the accounts.',true)}});
+$('xr-sync').addEventListener('click',async()=>{if(locked('xry',5000))return;xrMsg('Copying…');try{const r=await window.aalHost.xero('sync');xrMsg(r.skipped?'Nothing to copy ('+r.skipped+').':'Copied '+(r.invoices||0)+' invoice'+((r.invoices||0)===1?'':'s')+' and '+(r.payments||0)+' payment'+((r.payments||0)===1?'':'s')+'.'+(r.problems?' '+r.problems+' could not be copied.':'')+(r.waiting?' '+r.waiting+' still waiting.':''),!!r.problems);xeroBox()}catch(e){xrMsg(e.message||'Couldn’t copy to Xero.',true)}});
+$('xr-off').addEventListener('click',()=>armDel($('xr-off'),async()=>{try{await window.aalHost.xero('disconnect');XR_ACC=null;xrMsg('Xero is disconnected. Nothing more will be copied.');xeroBox()}catch(e){xrMsg(e.message||'Couldn’t disconnect.',true)}}));
 async function mailSave(){const mode=$('ml-mode').value,from=$('ml-from').value.trim(),testTo=$('ml-test').value.trim(),okA=x=>/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x);
   const replyTo=$('ml-reply').value.trim();if(replyTo&&!okA(replyTo)){alertBar('That reply address doesn’t look right');return}
   if(mode!=='off'&&!okA(from)){alertBar('Enter the email address to send from');return}
@@ -2354,7 +2386,7 @@ async function srvStatus(){const box=$('srv-box');if(!box)return;if(TECH||!windo
   if(window.aalHost?.version)t+='<br><span style="color:#3a463d">Version: '+esc(window.aalHost.version)+'</span>';
   setHTML($('srv-st'),t)}
 window.addEventListener('aal-version',()=>{try{srvStatus()}catch(e){}});
-function rSettings(){techWho();srvStatus();mailBox();
+function rSettings(){techWho();srvStatus();mailBox();xeroBox();
   const s=S.settings;
   if(!setFilled){$('s-biz').value=s.biz||'';$('s-abn').value=s.abn||'';$('s-bphone').value=s.phone||'';$('s-bemail').value=s.email||'';$('s-baddr').value=s.address||'';$('s-gst').checked=s.gst!==false;$('s-terms').value=s.terms??14;$('s-pay').value=s.payinfo||'';$('s-review').value=s.reviewUrl||'';$('s-web').value=s.website??'https://allaspectslandscape.com.au/';$('s-area').value=s.area??DEF_AREA;$('s-color').value=/^#[0-9a-f]{6}$/i.test(s.color||'')&&!['#3b5bdb','#1a7f4b','#2e8b3a','#14412a','#17241a'].includes(s.color.toLowerCase())?s.color:'#1f3326';setFilled=true}
   $('qdocs').innerHTML=(S.settings.quoteDocs||[]).map((d,i)=>`<li style="display:flex;align-items:center;gap:8px;padding:8px 0;color:#111"><a href="/_blob/${esc(encodeURIComponent(d.id))}" target="_blank" rel="noopener" style="flex:1;color:#111;font-weight:600">📎 ${esc(d.name)}</a><button type="button" class="btn g s" data-qdoc-rm="${i}" style="color:#111">Remove</button></li>`).join('')||'<li class="note" style="color:#333">None yet</li>';
@@ -3215,7 +3247,7 @@ function fillRec(){
     body=(held(r)&&!TECH?`<p class="clash" style="color:#7a2e00">${r.completion.approved==='no'?'The client did not approve this job.':'The client was not home.'} The invoice is on hold. Check with the client, then tap Mark resolved.</p>`:'')+doneHtml(r)+estHtml(estOf(r),true)+(TECH?'':itemsTable(r))+(r.notes?`<h3 style="margin-top:14px">Notes</h3><p style="white-space:pre-wrap">${esc(r.notes)}</p>`:'');
   }else{
     const s=invSt(r);title='Invoice '+ref('invoices',r);st=tag('invoice',s);
-    meta=metaBox('Client',clientLink(r.contactId))+metaBox('Issued',esc(fdate(r.issued)))+metaBox('Due',esc(fdate(r.due)))+metaBox('Total',`<b>${money(totalOf(r))}</b>`)+(r.status==='paid'?metaBox('Paid',esc((r.paidAt?fdate(ymd(new Date(r.paidAt))):'Yes')+(PAIDBY[r.paidBy]?' · '+PAIDBY[r.paidBy]:''))):'');
+    meta=metaBox('Client',clientLink(r.contactId))+metaBox('Issued',esc(fdate(r.issued)))+metaBox('Due',esc(fdate(r.due)))+metaBox('Total',`<b>${money(totalOf(r))}</b>`)+(r.status==='paid'?metaBox('Paid',esc((r.paidAt?fdate(ymd(new Date(r.paidAt))):'Yes')+(PAIDBY[r.paidBy]?' · '+PAIDBY[r.paidBy]:''))):'')+(!TECH&&r.xero?metaBox('Xero',r.xero.error?'<span style="color:#8a1c13;font-weight:600">Not copied: '+esc(r.xero.error)+'</span>':r.xero.id?esc('Copied'+(r.xero.payId?' · payment recorded':r.xero.pay&&r.xero.pay.error?'':''))+(r.xero.pay&&r.xero.pay.error?'<br><span style="color:#8a1c13;font-weight:600">'+esc(r.xero.pay.error)+'</span>':'')+(r.xero.unpaidFlag?'<br><span style="color:#8a1c13;font-weight:600">Still shows paid in Xero</span>':''):''):'');
     acts=(s!=='paid'?A('textinv',s==='draft'?'Send invoice':'Resend invoice',s==='draft'):'')+A('pdf','Download PDF')+(s!=='paid'?A('paid','Mark paid',s!=='draft'):A('unpaid','Mark unpaid'))+(r.jobId&&S.bookings.some(j=>j.id===r.jobId)?A('openjob','View job'):'');
     body=itemsTable(r)+(r.notes?`<p style="white-space:pre-wrap">${esc(r.notes)}</p>`:'')+(S.settings.payinfo?`<p class="note" style="white-space:pre-wrap">${esc(S.settings.payinfo)}</p>`:'');
   }

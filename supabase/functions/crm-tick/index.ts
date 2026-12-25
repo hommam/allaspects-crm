@@ -487,5 +487,8 @@ Deno.serve(async (req) => {
   try { mail = await sendMail(sb); } catch (e) { mail = { error: String((e && e.message) || e).slice(0, 200) }; }
   let backup = null;
   try { backup = await nightlyBackup(sb, only === 'backup' || only === 'backupmail', only === 'backupmail'); } catch (e) { backup = { ok: false, error: String((e && e.message) || e).slice(0, 200) }; }
-  return json({ ...t.body, mail, backup }, t.status);
+  // Xero: when it is connected, ask the Xero function to copy across anything that is waiting
+  let xero = null;
+  try { const xs = await getDoc(sb, 'settings', 'xero'); if (xs && xs.connected && !xs.needsReconnect && only !== 'send') { const r = await fetch((Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '') + '/functions/v1/crm-xero', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crm-key': want }, body: JSON.stringify({ action: 'tick' }) }); xero = r.status; } } catch (_e) { xero = 'failed'; }
+  return json({ ...t.body, mail, backup, xero }, t.status);
 });
