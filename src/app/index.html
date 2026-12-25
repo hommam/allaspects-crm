@@ -33,7 +33,8 @@ button{cursor:pointer}
 .revt{color:#fff!important}
 .appbar .btn.p{color:#17241a!important}
 .create svg{color:#17241a!important}
-@media(max-width:899px){#tabs a[aria-current],#more-btn[aria-current]{color:#17241a!important;font-weight:800}}
+@media(max-width:899px){
+ #ib-new{display:none}#tabs a[aria-current],#more-btn[aria-current]{color:#17241a!important;font-weight:800}}
 
 /* home tiles + business health: dark text on light panels */
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 16px}
@@ -592,7 +593,7 @@ main .rev h3{color:#fff!important}
 <section id="v-inbox" hidden>
   <div class="bar"><h2>Inbox</h2></div>
   <div class="card inbox" id="inbox">
-    <div class="ib-list"><input id="ib-q" class="search" type="search" placeholder="Search conversations" aria-label="Search conversations"><ul class="list" id="ib-convs"></ul></div>
+    <div class="ib-list"><input id="ib-q" class="search" type="search" placeholder="Search conversations" aria-label="Search conversations"><button type="button" class="btn p" id="ib-new" style="width:100%;margin:8px 0 2px">New message</button><ul class="list" id="ib-convs"></ul></div>
     <div class="ib-main">
       <div id="ib-head"></div>
       <div id="ib-thread"></div>
@@ -938,6 +939,13 @@ textarea{min-height:90px;resize:vertical}
   <p class="note" id="rv-msg" style="display:none"></p>
   <div class="acts" style="display:none"><button type="button" class="btn g s" id="rv-sms">Text the link</button><button type="button" class="btn g s" id="rv-email">Email the link</button></div>
   <div class="foot"><button type="button" class="btn p" data-close>Done</button></div>
+</div></dialog>
+<dialog id="d-newmsg"><div class="in">
+  <div class="bar" style="margin:0"><h2 style="margin:0;color:#17241a">New message</h2></div>
+  <p style="margin:6px 0 10px;color:#3a463d;font-size:14.5px">Pick who you want to message.</p>
+  <input id="nm-q" type="search" placeholder="Search name, phone or email" autocomplete="off" aria-label="Search contacts" style="width:100%;box-sizing:border-box;padding:12px 14px;font:inherit;font-size:16px;color:#17241a;background:#fff;border:1.5px solid #b9c6b3;border-radius:12px">
+  <ul class="list card" id="nm-list" style="margin-top:10px;max-height:52vh;overflow:auto;background:#fff"></ul>
+  <div class="foot"><button type="button" class="btn g" data-close>Cancel</button></div>
 </div></dialog>
 <dialog id="d-alerts"><div class="in">
   <div class="bar" style="margin:0"><h2 style="margin:0">Notifications</h2><button type="button" class="btn g s" id="al-read">Mark all read</button></div>
@@ -3783,7 +3791,16 @@ $('sch-mode').addEventListener('click',e=>{const b=e.target.closest('[data-mode]
 
 /* ---------- create & more menus ---------- */
 $('create-btn').addEventListener('click',()=>open('d-create'));
-$('fab').addEventListener('click',()=>open('d-create'));
+function fillNewMsg(){const q=($('nm-q').value||'').trim().toLowerCase(),qd=q.replace(/\D/g,'');
+  const last={};for(const a of S.acts){if(a.contactId&&(a.ts||0)>(last[a.contactId]||0))last[a.contactId]=a.ts}
+  let l=S.contacts.filter(c=>c&&!c.archived&&(c.phone||c.email)&&(!q||(c.name||'').toLowerCase().includes(q)||(c.email||'').toLowerCase().includes(q)||(qd.length>=3&&String(c.phone||'').replace(/\D/g,'').includes(qd))));
+  l.sort((a,b)=>(last[b.id]||b.created||0)-(last[a.id]||a.created||0)||(a.name||'').localeCompare(b.name||''));const more=l.length-40;l=l.slice(0,40);
+  setHTML($('nm-list'),l.length?l.map(c=>`<li><button type="button" class="rowbtn" data-nm="${esc(c.id)}"><div class="av">${esc(ini(c.name))}</div><div class="grow" style="text-align:left"><b style="color:#17241a">${esc(c.name||'No name')}</b><small style="display:block;color:#3a463d">${esc([c.phone,c.email].filter(Boolean).join(' · '))}${c.dnd?' · <span style="color:#8a1c13;font-weight:700">Do not disturb</span>':''}</small></div></button></li>`).join('')+(more>0?`<li style="padding:10px 14px;color:#3a463d;font-size:14px">${more} more. Type to narrow it down.</li>`:''):`<li class="empty" style="color:#3a463d">${q?'No contact matches that.':'No contacts with a phone or email yet.'}</li>`)}
+const newMsg=()=>{$('nm-q').value='';fillNewMsg();open('d-newmsg');setTimeout(()=>{try{$('nm-q').focus()}catch(e){}},50)};
+$('ib-new').addEventListener('click',newMsg);
+$('nm-q').addEventListener('input',fillNewMsg);
+$('nm-list').addEventListener('click',e=>{const b=e.target.closest('[data-nm]');if(!b)return;const c=cById(b.dataset.nm);$('d-newmsg').close();if(!c)return;openConv(c.id,c.phone?'sms':'email')});
+$('fab').addEventListener('click',()=>{if(view==='inbox')newMsg();else open('d-create')});
 $('more-btn').addEventListener('click',()=>open('d-more'));
 
 /* ---------- global clicks ---------- */

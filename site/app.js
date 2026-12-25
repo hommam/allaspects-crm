@@ -2430,7 +2430,16 @@ $('sch-mode').addEventListener('click',e=>{const b=e.target.closest('[data-mode]
 
 /* ---------- create & more menus ---------- */
 $('create-btn').addEventListener('click',()=>open('d-create'));
-$('fab').addEventListener('click',()=>open('d-create'));
+function fillNewMsg(){const q=($('nm-q').value||'').trim().toLowerCase(),qd=q.replace(/\D/g,'');
+  const last={};for(const a of S.acts){if(a.contactId&&(a.ts||0)>(last[a.contactId]||0))last[a.contactId]=a.ts}
+  let l=S.contacts.filter(c=>c&&!c.archived&&(c.phone||c.email)&&(!q||(c.name||'').toLowerCase().includes(q)||(c.email||'').toLowerCase().includes(q)||(qd.length>=3&&String(c.phone||'').replace(/\D/g,'').includes(qd))));
+  l.sort((a,b)=>(last[b.id]||b.created||0)-(last[a.id]||a.created||0)||(a.name||'').localeCompare(b.name||''));const more=l.length-40;l=l.slice(0,40);
+  setHTML($('nm-list'),l.length?l.map(c=>`<li><button type="button" class="rowbtn" data-nm="${esc(c.id)}"><div class="av">${esc(ini(c.name))}</div><div class="grow" style="text-align:left"><b style="color:#17241a">${esc(c.name||'No name')}</b><small style="display:block;color:#3a463d">${esc([c.phone,c.email].filter(Boolean).join(' · '))}${c.dnd?' · <span style="color:#8a1c13;font-weight:700">Do not disturb</span>':''}</small></div></button></li>`).join('')+(more>0?`<li style="padding:10px 14px;color:#3a463d;font-size:14px">${more} more. Type to narrow it down.</li>`:''):`<li class="empty" style="color:#3a463d">${q?'No contact matches that.':'No contacts with a phone or email yet.'}</li>`)}
+const newMsg=()=>{$('nm-q').value='';fillNewMsg();open('d-newmsg');setTimeout(()=>{try{$('nm-q').focus()}catch(e){}},50)};
+$('ib-new').addEventListener('click',newMsg);
+$('nm-q').addEventListener('input',fillNewMsg);
+$('nm-list').addEventListener('click',e=>{const b=e.target.closest('[data-nm]');if(!b)return;const c=cById(b.dataset.nm);$('d-newmsg').close();if(!c)return;openConv(c.id,c.phone?'sms':'email')});
+$('fab').addEventListener('click',()=>{if(view==='inbox')newMsg();else open('d-create')});
 $('more-btn').addEventListener('click',()=>open('d-more'));
 
 /* ---------- global clicks ---------- */

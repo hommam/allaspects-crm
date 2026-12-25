@@ -34,7 +34,8 @@ button{cursor:pointer}
 .revt{color:#fff!important}
 .appbar .btn.p{color:#17241a!important}
 .create svg{color:#17241a!important}
-@media(max-width:899px){#tabs a[aria-current],#more-btn[aria-current]{color:#17241a!important;font-weight:800}}
+@media(max-width:899px){
+ #ib-new{display:none}#tabs a[aria-current],#more-btn[aria-current]{color:#17241a!important;font-weight:800}}
 
 /* home tiles + business health: dark text on light panels */
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 16px}
@@ -593,7 +594,7 @@ main .rev h3{color:#fff!important}
 <section id="v-inbox" hidden>
   <div class="bar"><h2>Inbox</h2></div>
   <div class="card inbox" id="inbox">
-    <div class="ib-list"><input id="ib-q" class="search" type="search" placeholder="Search conversations" aria-label="Search conversations"><ul class="list" id="ib-convs"></ul></div>
+    <div class="ib-list"><input id="ib-q" class="search" type="search" placeholder="Search conversations" aria-label="Search conversations"><button type="button" class="btn p" id="ib-new" style="width:100%;margin:8px 0 2px">New message</button><ul class="list" id="ib-convs"></ul></div>
     <div class="ib-main">
       <div id="ib-head"></div>
       <div id="ib-thread"></div>
@@ -939,6 +940,13 @@ textarea{min-height:90px;resize:vertical}
   <p class="note" id="rv-msg" style="display:none"></p>
   <div class="acts" style="display:none"><button type="button" class="btn g s" id="rv-sms">Text the link</button><button type="button" class="btn g s" id="rv-email">Email the link</button></div>
   <div class="foot"><button type="button" class="btn p" data-close>Done</button></div>
+</div></dialog>
+<dialog id="d-newmsg"><div class="in">
+  <div class="bar" style="margin:0"><h2 style="margin:0;color:#17241a">New message</h2></div>
+  <p style="margin:6px 0 10px;color:#3a463d;font-size:14.5px">Pick who you want to message.</p>
+  <input id="nm-q" type="search" placeholder="Search name, phone or email" autocomplete="off" aria-label="Search contacts" style="width:100%;box-sizing:border-box;padding:12px 14px;font:inherit;font-size:16px;color:#17241a;background:#fff;border:1.5px solid #b9c6b3;border-radius:12px">
+  <ul class="list card" id="nm-list" style="margin-top:10px;max-height:52vh;overflow:auto;background:#fff"></ul>
+  <div class="foot"><button type="button" class="btn g" data-close>Cancel</button></div>
 </div></dialog>
 <dialog id="d-alerts"><div class="in">
   <div class="bar" style="margin:0"><h2 style="margin:0">Notifications</h2><button type="button" class="btn g s" id="al-read">Mark all read</button></div>
