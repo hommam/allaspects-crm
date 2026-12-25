@@ -20,6 +20,24 @@ function mi_newText(t) {
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 6000);
 }
+/* Google's "X left a review" notification, forwarded from the owner's Gmail: reviewer, stars, text and the review's own id */
+function mi_review(subject, raw) {
+  const t = String(raw || ''), sm = /(\d)-star review/i.exec(t), lm = /https:\/\/business\.google\.com\/n\/\d+\/reviews\/([A-Za-z0-9_-]{10,})/.exec(t);
+  if (!/left a review for/i.test(subject) || !sm || !lm) return null;
+  const lines = t.replace(/<https?:[^>]*>/g, '').split(/\r?\n/).map((x) => x.trim());
+  let i = lines.findIndex((x) => /^read review$/i.test(x)), name = '', body = [];
+  if (i >= 0) { i++; while (i < lines.length && !lines[i]) i++; name = lines[i] || ''; i++; for (; i < lines.length && !/^reply to review$/i.test(lines[i]); i++) body.push(lines[i]); }
+  if (!name) name = (/^(?:fwd?:\s*)?(.*?) left a review for/i.exec(subject) || [])[1] || 'Google review';
+  return { rid: lm[1], stars: Math.max(1, Math.min(5, +sm[1])), name: name.slice(0, 80), text: body.join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 2000), link: lm[0] };
+}
+/* team whose members' first names appear most in the review; a tie or no name means the owner picks */
+function mi_reviewTeam(text, team) {
+  const x = ' ' + String(text || '').toLowerCase().replace(/[^a-z]+/g, ' ') + ' ', score = {};
+  for (const m of team) { const crew = String(m.crew || '').trim(), fn = String(m.name || '').trim().split(/\s+/)[0].toLowerCase().replace(/[^a-z]/g, ''); if (!crew || m.archived || fn.length < 2) continue; if (x.includes(' ' + fn + ' ') || x.includes(' ' + fn + 's ')) score[crew] = (score[crew] || 0) + 1; else score[crew] = score[crew] || 0; }
+  const top = Object.entries(score).filter((e) => e[1] > 0).sort((a, b) => b[1] - a[1]);
+  return top.length && (top.length === 1 || top[0][1] > top[1][1]) ? top[0][0] : '';
+}
+const mi_sydDay = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
 async function mailIn(db, ev, fetchEmail, forward, now) {
   if (!ev || ev.type !== 'email.received' || !ev.data || !ev.data.email_id) return { status: 200, body: { ok: true, skipped: 'not a received email' } };
   const eid = String(ev.data.email_id), actId = 'in' + eid.replace(/[^A-Za-z0-9]/g, '').slice(0, 36);
@@ -28,9 +46,23 @@ async function mailIn(db, ev, fetchEmail, forward, now) {
   if (!em) return { status: 502, body: { ok: false, error: 'could not read the email from the email service' } };
   const from = mi_clean(em.from) || mi_clean(ev.data.from), subject = String(em.subject || ev.data.subject || '').replace(/[\r\n]+/g, ' ').slice(0, 240);
   const main = (await db.get('settings', 'main')) || {}, cfg = (await db.get('settings', 'mail')) || {};
+  const rawText = String(em.text || mi_htmlToText(em.html) || '');
+  if (from === 'businessprofile-noreply@google.com') {
+    const rv = mi_review(subject, rawText);
+    if (rv) {
+      const rid = 'g' + rv.rid.replace(/[^A-Za-z0-9]/g, '').slice(-40);
+      if (await db.get('reviews', rid)) return { status: 200, body: { ok: true, already: true, review: rid } };
+      const team = mi_reviewTeam(rv.text, (await db.all('team')).map((x) => x.data));
+      await db.put('reviews', rid, { date: mi_sydDay(now), stars: rv.stars, name: rv.name, text: rv.text, team, link: rv.link, src: 'google', created: now });
+      await db.put('alerts', actId, { ts: now, read: false, kind: 'review', text: 'New ' + rv.stars + '-star Google review from ' + rv.name + (rv.stars === 5 ? (team ? ', credited to ' + team + '.' : '. No team could be matched from the names in it: pick the team in Employees.') : '. Only 5-star reviews count for the bonus.') });
+      const st0 = (await db.get('settings', 'mailstat')) || {}; await db.put('settings', 'mailstat', { ...st0, lastReview: { at: now, name: rv.name, stars: rv.stars, team } });
+      return { status: 200, body: { ok: true, review: rid, team } };
+    }
+  }
+  const gfwd = from === 'forwarding-noreply@google.com'; /* Gmail's "confirm forwarding" email must reach the owner */
   const own = [mi_clean(main.email), mi_clean(cfg.from)].filter(Boolean);
-  const auto = em.headers && (/auto-(replied|generated)/i.test(String(em.headers['auto-submitted'] || '')) || em.headers['x-autoreply'] || /^(bulk|junk|list)$/i.test(String(em.headers.precedence || '')));
-  const text = mi_newText(em.text || mi_htmlToText(em.html)) || '(no text in the email)';
+  const auto = !gfwd && em.headers && (/auto-(replied|generated)/i.test(String(em.headers['auto-submitted'] || '')) || em.headers['x-autoreply'] || /^(bulk|junk|list)$/i.test(String(em.headers.precedence || '')));
+  const text = (gfwd ? rawText.trim().slice(0, 6000) : mi_newText(em.text || mi_htmlToText(em.html))) || '(no text in the email)';
   const files = (em.attachments || []).filter((x) => x && x.filename && x.content_disposition !== 'inline').map((x) => String(x.filename).slice(0, 120)).slice(0, 10);
   const rcpts = [].concat(em.to || [], em.received_for || [], ev.data.to || [], ev.data.received_for || []).map(mi_clean).filter(Boolean);
   let cid = ''; for (const r of rcpts) { const m = /\+c([A-Za-z0-9_-]{1,40})@/.exec(r); if (m) { cid = m[1]; break; } }
@@ -39,7 +71,7 @@ async function mailIn(db, ev, fetchEmail, forward, now) {
   const stat = (await db.get('settings', 'mailstat')) || {};
   if (own.includes(from) || auto) { await db.put('settings', 'mailstat', { ...stat, lastIn: { at: now, from, kept: false, why: auto ? 'automatic reply' : 'from your own address' } }); return { status: 200, body: { ok: true, skipped: auto ? 'auto reply' : 'own address' } }; }
   let fwd = '';
-  try { if (forward && mi_clean(main.email)) fwd = await forward({ to: mi_clean(main.email), replyTo: from, subject: (c ? (c.name || 'Client') + ' replied: ' : 'Email to your CRM reply address: ') + (subject || '(no subject)'), text: (c ? '' : 'This sender is not a client in your CRM, so it was not added to the Inbox.\n\n') + 'From: ' + from + '\n\n' + text + (files.length ? '\n\nAttachments (open the original in Resend to download): ' + files.join(', ') : '') }); } catch (e) { fwd = String((e && e.message) || e).slice(0, 160); }
+  try { if (!c && forward && mi_clean(main.email)) fwd = await forward({ to: mi_clean(main.email), replyTo: from, subject: (c ? (c.name || 'Client') + ' replied: ' : 'Email to your CRM reply address: ') + (subject || '(no subject)'), text: (c ? '' : 'This sender is not a client in your CRM, so it was not added to the Inbox.\n\n') + 'From: ' + from + '\n\n' + text + (files.length ? '\n\nAttachments (open the original in Resend to download): ' + files.join(', ') : '') }); } catch (e) { fwd = String((e && e.message) || e).slice(0, 160); }
   if (!c) {
     await db.put('alerts', actId, { ts: now, read: false, text: 'An email came to your CRM reply address from ' + (from || 'an unknown sender') + ' (' + (subject || 'no subject') + '). They are not a client in the CRM, so it was not added to the Inbox' + (fwd ? '' : '. A copy was sent to your email') + '.' });
     await db.put('settings', 'mailstat', { ...stat, lastIn: { at: now, from, kept: false, why: 'not a client' } });
