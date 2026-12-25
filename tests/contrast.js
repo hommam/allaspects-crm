@@ -1,6 +1,6 @@
 // lists visible text whose colour is too close to its background
 module.exports=()=>{const lum=c=>{const a=c.map(v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)});return .2126*a[0]+.7152*a[1]+.0722*a[2]};
- const parse=s=>{const m=(s||'').match(/[\d.]+/g);if(!m)return null;return {rgb:[+m[0],+m[1],+m[2]],a:m.length>3?+m[3]:1}};
+ const parse=s=>{s=s||'';const m=s.match(/-?[\d.]+(e-?\d+)?/g);if(!m)return null;if(/^color\(srgb/.test(s))return {rgb:[+m[0]*255,+m[1]*255,+m[2]*255],a:m.length>3?+m[3]:1};if(!/^rgb/.test(s))return null;return {rgb:[+m[0],+m[1],+m[2]],a:m.length>3?+m[3]:1}};
  const bgOf=el=>{let e=el,stack=[];while(e&&e.nodeType===1){const cs=getComputedStyle(e);const b=parse(cs.backgroundColor);if(b&&b.a>0){stack.push(b);if(b.a>=.99)break}if(cs.backgroundImage&&cs.backgroundImage!=='none')return null;e=e.parentElement}
   let base=[255,255,255];for(let i=stack.length-1;i>=0;i--){const b=stack[i];base=base.map((v,k)=>b.rgb[k]*b.a+v*(1-b.a))}return base};
  const out=[],seen=new Set();const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;

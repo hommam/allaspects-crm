@@ -222,6 +222,7 @@ select cron.schedule(
 
 grant usage on schema public to service_role;
 grant select, insert, update, delete on public.docs to service_role;
+grant select, insert, update on public.staff to service_role;
 
 create or replace function crm_private.mail_kick() returns trigger
 language plpgsql security definer set search_path = ''

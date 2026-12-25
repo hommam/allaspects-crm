@@ -2338,6 +2338,8 @@ async function srvStatus(){const box=$('srv-box');if(!box)return;if(TECH||!windo
   try{const k=await db.doc('settings/backup').get(),bk=k?.exists?k.data():null;
     if(bk&&bk.last)t+='<br><b>Backups:</b> last saved '+agoS(bk.at||n)+' ('+(bk.rows||0)+' records, '+(bk.kept||1)+' night'+((bk.kept||1)===1?'':'s')+' kept).';
     else if(sv&&sv.at)t+='<br><b>Backups:</b> none saved yet. The first one is made overnight.';
+    if(bk&&bk.last)t+=bk.mailedAt?' A copy was emailed to you '+agoS(bk.mailedAt)+'.':' A copy is emailed to you once a week.';
+    if(bk&&bk.mailNote)t+='<br><span style="color:#8a1c13;font-weight:600">'+esc(bk.mailNote)+'</span>';
     if(bk&&bk.ok===false&&bk.error)t+='<br><span style="color:#8a1c13;font-weight:600">Last backup problem: '+esc(bk.error)+'</span>'}catch(e){}
   if(window.aalHost?.version)t+='<br><span style="color:#3a463d">Version: '+esc(window.aalHost.version)+'</span>';
   setHTML($('srv-st'),t)}
