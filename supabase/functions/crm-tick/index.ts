@@ -244,7 +244,7 @@ function mailHtml(text, biz, main) {
   const F = 'font-family:Arial,Helvetica,sans-serif';
   const site = String((typeof Deno !== 'undefined' && Deno.env.get('CRM_SITE_URL')) || 'https://crm.allaspectslandscape.com.au').replace(/\/+$/, '');
   const link = (u, label) => '<a href="' + u + '" style="color:#12411c">' + (label || u) + '</a>';
-  const button = (u, label) => '<a href="' + u + '" style="display:inline-block;background:#12411c;color:#ffffff;font-weight:bold;text-decoration:none;padding:12px 20px;border-radius:8px;' + F + ';font-size:16px">' + label + '</a>';
+  const button = (u, label) => '<a class="aal-btn" href="' + u + '" style="display:inline-block;background:#12411c;color:#ffffff;font-weight:bold;text-decoration:none;padding:12px 20px;border-radius:8px;' + F + ';font-size:16px">' + label + '</a>';
   const btnLabel = (u) => /\/q\?[A-Za-z0-9_-]+$/.test(u) ? 'View and accept your estimate' : /\/b\?[A-Za-z0-9_-]+$/.test(u) ? 'Book your quote visit' : /\/(f|_blob)\/[A-Za-z0-9_-]+$/.test(u) ? 'Open the PDF' : '';
   const URL_RE = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g;
   let raw = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
@@ -282,14 +282,18 @@ function mailHtml(text, biz, main) {
   const web = String(main.website || 'allaspectslandscape.com.au').replace(/^https?:\/\//, '').replace(/\/+$/, '');
   const row = (h) => '<div>' + h + '</div>';
   const a2 = (href, label) => '<a href="' + escH(href) + '" style="color:#12411c;text-decoration:none">' + escH(label) + '</a>';
-  const sig = '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;border-top:2px solid #4fb849"><tr>' +
+  const sig = '<table class="aal-rule" role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:14px;border-top:2px solid #4fb849"><tr>' +
     '<td style="padding:14px 16px 0 0;vertical-align:top"><img src="' + site + '/logo.png" alt="' + escH(biz) + '" width="92" style="display:block;border:0"></td>' +
     '<td style="padding:14px 0 0 0;vertical-align:top;' + F + ';font-size:14px;line-height:1.5;color:#17241a">' +
     '<div style="font-size:16px;font-weight:bold;color:#17241a">' + escH(name) + '</div>' + '<div style="color:#17241a"><span style="color:#17241a">' + escH(biz) + '</span></div>' +
     (phone ? row(a2('tel:' + phone.replace(/[^\d+]/g, ''), phone)) : '') + (email ? row(a2('mailto:' + email, email)) : '') + (web ? row(a2('https://' + web, web)) : '') +
-    (abnTxt ? '<div style="font-size:12px;color:#3a463d;margin-top:4px">ABN ' + escH(abnTxt) + '</div>' : '') + '</td></tr></table>';
-  return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"></head><body style="margin:0;padding:0;background:#ffffff">' +
-    '<div style="max-width:640px;margin:0;padding:20px 16px;' + F + ';font-size:16px;line-height:1.55;color:#17241a;background:#ffffff;text-align:left">' +
+    (abnTxt ? '<div class="aal-sub" style="font-size:12px;color:#3a463d;margin-top:4px">ABN ' + escH(abnTxt) + '</div>' : '') + '</td></tr></table>';
+  // Dark mode: phones and mail apps set to dark get a dark background with light text instead of a white block.
+  // Apps that ignore this (some Gmail and Outlook versions) recolour the light version themselves, which also reads fine.
+  const dark = '.aal-bg{background:#101510!important}.aal-t,.aal-t p,.aal-t td,.aal-t div,.aal-t span{color:#e8efe6!important}.aal-t a{color:#8fdc8a!important}.aal-t a.aal-btn{background:#4fb849!important;color:#0b1f0e!important}.aal-sub{color:#b7c4b3!important}.aal-rule{border-top-color:#4fb849!important}';
+  const css = ':root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme:dark){' + dark + '}' + dark.replace(/\.aal-/g, '[data-ogsc] .aal-').replace(/\[data-ogsc\] \.aal-bg\{/, '[data-ogsb] .aal-bg{');
+  return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>' + css + '</style></head><body class="aal-bg" style="margin:0;padding:0;background:#ffffff">' +
+    '<div class="aal-bg aal-t" style="max-width:640px;margin:0;padding:20px 16px;' + F + ';font-size:16px;line-height:1.55;color:#17241a;background:#ffffff;text-align:left">' +
     body + sig + '</div></body></html>';
 }
 const cleanAddr = (a) => { const m = String(a || '').trim(); return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(m) ? m : ''; };
