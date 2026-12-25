@@ -1,1 +1,1 @@
-Build 16 - 25 Dec 2026, 11:20pm - Business phone built in (calls, voicemail, texts); off until the number is connected
+Build 17 - 25 Dec 2026, 11:45pm - Booking links sent to clients open the website booking page
