@@ -1162,7 +1162,7 @@ function rEmployees(){{const w0=addD(empWkStart(new Date()),empWk*7);rPerf(ymd(w
   const keys=Object.keys(groups).sort((a,b)=>rank(a)-rank(b)||a.localeCompare(b,undefined,{numeric:true}));
   $('emp-list').innerHTML=keys.map(k=>{const wh=m=>subOf(m.id,f)?.total??hrsIn(m.id,f,t);const ms=groups[k],tot=ms.reduce((a,m)=>a+wh(m),0);
     return `<div class="emp-crew"><h3>${esc(k)}</h3><span>${ms.length} ${ms.length===1?'person':'people'} · ${esc(fmtH(tot))} this week${rank(k)===0&&ms.length<2?' · <b style="color:#b42318">⚠ needs a second person</b>':''}</span></div><div class="emp-grid">${ms.map(m=>{const aw=m.contract?.type?[{title:m.contract.type}]:[];
-      return `<button type="button" class="emp" data-emp="${esc(m.id)}"><span class="av2" style="background:${esc(/^#[0-9a-f]{6}$/i.test(m.color||'')?m.color:'#5a6788')}">${esc(ini(m.name))}</span><span><b>${esc(m.name)}</b><small>${roleL(m.role)}${m.phone?' · '+esc(m.phone):''}</small>${aw.map(a=>`<span class="awb">📄 ${esc(a.title)}</span>`).join('')}</span><span class="hrs">${esc(fmtH(wh(m)))}<small class="${subOf(m.id,f)?'tsok':'tsno'}">${subOf(m.id,f)?'✓ Submitted':'Not submitted'}</small></span></button>`}).join('')}</div>`}).join('');
+      return `<button type="button" class="emp" data-emp="${esc(m.id)}"><span class="av2" style="background:${esc(/^#[0-9a-f]{6}$/i.test(m.color||'')?m.color:'#5a6788')};color:${inkOn(/^#[0-9a-f]{6}$/i.test(m.color||'')?m.color:'#5a6788')}">${esc(ini(m.name))}</span><span><b>${esc(m.name)}</b><small>${roleL(m.role)}${m.phone?' · '+esc(m.phone):''}</small>${aw.map(a=>`<span class="awb">📄 ${esc(a.title)}</span>`).join('')}</span><span class="hrs">${esc(fmtH(wh(m)))}<small class="${subOf(m.id,f)?'tsok':'tsno'}">${subOf(m.id,f)?'✓ Submitted':'Not submitted'}</small></span></button>`}).join('')}</div>`}).join('');
 }
 $('emp-week').addEventListener('click',e=>{const b=e.target.closest('[data-ew]');if(!b)return;empWk+=+b.dataset.ew;rEmployees()});
 $('emp-list').addEventListener('click',e=>{const b=e.target.closest('[data-emp]');if(b)empView(b.dataset.emp)});
@@ -1999,6 +1999,8 @@ let callT=null;function callForm(cid){callC=cById(cid);if(!callC||dndStop(callC)
 $('d-call').addEventListener('close',()=>clearInterval(callT));
 $('f-call').addEventListener('submit',async e=>{e.preventDefault();const dur=$('k-timer').textContent;$('d-call').close();const out=$('k-out').value,n=$('k-notes').value.trim();await log('call',callC.id,out+' ('+dur+')'+(n?' – '+n:''));put('contacts',{...callC,lastTouch:Date.now()});if(out==='Booked a job')jobForm(null,{contactId:callC.id})});
 
+/* readable lettering on any team colour: dark on light or mid colours, white only on dark ones */
+function inkOn(hex){const n=parseInt(String(hex).slice(1),16),f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)},L=.2126*f(n>>16&255)+.7152*f(n>>8&255)+.0722*f(n&255);return (L+.05)/.05>=1.05/(L+.05)?'#17241a':'#ffffff'}
 /* ---------- business phone: softphone in the CRM, unknown numbers, voicemail ---------- */
 var PH={ready:false,takes:false,cfg:null,dev:null,call:null,t0:0,timer:null,who:null,dir:'',answered:false};
 const PH_GREET='You have reached All Aspects Landscapes. We can not take your call right now. Please leave your name, your address and a short message after the tone, and we will call you back.';

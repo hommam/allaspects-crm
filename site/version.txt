@@ -1,1 +1,1 @@
-Build 17 - 25 Dec 2026, 11:45pm - Booking links sent to clients open the website booking page
+Build 18 - 26 Dec 2026, 7:30pm - Employee initials readable on every team colour
