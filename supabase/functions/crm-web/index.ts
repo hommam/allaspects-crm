@@ -107,16 +107,54 @@ async function webBook(db, b, now) {
   return { status: 200, body: { ok: true, date, time, when } };
 }
 
+/* ---------- maintenance plan: the client's signing page ---------- */
+const planId = (v) => { const id = String(v || ''); return /^[A-Za-z0-9_-]{6,40}$/.test(id) ? id : ''; };
+const planOpts = (pl) => (Array.isArray(pl.options) ? pl.options : []).filter((o) => o && [1, 2, 3].includes(+o.visits) && +o.price > 0).slice(0, 3)
+  .map((o) => ({ visits: +o.visits, price: +o.price, months: clean(o.months, 80), first: /^\d{4}-\d{2}-\d{2}$/.test(o.first || '') ? o.first : '', rec: !!o.rec }));
+async function planView(db, id, pl) {
+  const c = (await db.get('contacts', String(pl.contactId || ''))) || {}, st = (await db.get('settings', 'main')) || {}, ag = pl.agree || {};
+  const signed = ag.status === 'signed';
+  let dates = [];
+  if (signed) dates = (await db.all('bookings')).map((x) => x.data).filter((b) => b && b.planId === id && b.status !== 'cancelled' && b.date).map((b) => b.date).sort().slice(0, 12);
+  return { client: clean(c.name, 80), address: clean(c.address, 160), work: clean(pl.notes || pl.name, 300), options: planOpts(pl), option: signed ? +ag.option : null,
+    biz: clean(st.biz, 80), abn: clean(st.abn, 20), fee: 300, signedAt: signed ? +ag.signedAt || 0 : 0, signedBy: signed ? clean(ag.signedBy, 80) : '', sig: signed ? String(ag.sig || '') : '', dates, card: clean(pl.card && pl.card.label, 40), cardUrl: '' };
+}
+async function webPlan(db, b) {
+  const id = planId(b.id); if (!id) return { status: 400, body: { ok: false, error: 'bad link' } };
+  const pl = await db.get('plans', id), ag = (pl && pl.agree) || {};
+  if (!pl || !['ready', 'sent', 'signed'].includes(ag.status) || !planOpts(pl).length) return { status: 404, body: { ok: false, error: 'not found' } };
+  return { status: 200, body: { ok: true, plan: await planView(db, id, pl) } };
+}
+async function webPlanSign(db, b, now) {
+  const id = planId(b.id); if (!id) return { status: 400, body: { ok: false, error: 'bad link' } };
+  const name = clean(b.name, 80), sig = String(b.sig || ''), oi = typeof b.option === 'number' ? b.option : NaN;
+  if (name.length < 2) return { status: 400, body: { ok: false, error: 'Please type your full name.' } };
+  if (!/^data:image\/png;base64,[A-Za-z0-9+/=]{200,90000}$/.test(sig)) return { status: 400, body: { ok: false, error: 'Please add your signature.' } };
+  const pl = await db.get('plans', id), ag = (pl && pl.agree) || {};
+  if (!pl || !['ready', 'sent', 'signed'].includes(ag.status)) return { status: 404, body: { ok: false, error: 'not found' } };
+  if (ag.status === 'signed') return { status: 200, body: { ok: true, already: true, signedAt: +ag.signedAt || now, plan: await planView(db, id, pl) } };
+  const opts = planOpts(pl), o = Number.isInteger(oi) ? opts[oi] : null;
+  if (!o) return { status: 400, body: { ok: false, error: 'Please choose your plan.' } };
+  const next = { ...pl, agree: { ...ag, status: 'signed', signedAt: now, signedBy: name, sig, option: oi, visits: o.visits, price: o.price, via: 'online', terms: 1 } };
+  await db.put('plans', id, next);
+  const c = (await db.get('contacts', String(pl.contactId || ''))) || {};
+  const txt = `${clean(c.name, 80) || 'A client'} signed their maintenance plan: ${o.visits} visit${o.visits === 1 ? '' : 's'} a year at $${o.price.toFixed(2)} a visit`;
+  await db.put('alerts', 'p' + uid(), { ts: now, text: txt + '. Open the CRM to book their visits.', contactId: pl.contactId, planId: id, read: false, kind: 'plan' });
+  await db.put('acts', 'p' + uid(), { type: 'note', contactId: pl.contactId, text: 'Signed the maintenance plan agreement online (' + o.visits + ' visit' + (o.visits === 1 ? '' : 's') + ' a year), signed by ' + name, ts: now, dir: 'in' });
+  return { status: 200, body: { ok: true, signedAt: now, plan: await planView(db, id, next) } };
+}
 async function webHandle(db, body, now) {
   const a = String((body && body.action) || '');
   if (a === 'lead') return webLead(db, body, now);
   if (a === 'slots') return webSlots(db, now);
   if (a === 'book') return webBook(db, body, now);
+  if (a === 'plan') return webPlan(db, body);
+  if (a === 'plansign') return webPlanSign(db, body, now);
   return { status: 400, body: { ok: false, error: 'unknown action' } };
 }
 
 /* ---------- Supabase Edge Function wrapper ---------- */
-const ALLOWED = ['https://www.allaspectslandscape.com.au', 'https://allaspectslandscape.com.au'].concat((Deno.env.get('CRM_WEB_ORIGINS') || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean)).concat(/staging/.test(Deno.env.get('CRM_SITE_URL') || '') ? ['http://localhost:5199'] : []); // the test copy also accepts a local test website
+const ALLOWED = ['https://www.allaspectslandscape.com.au', 'https://allaspectslandscape.com.au', 'https://crm.allaspectslandscape.com.au', (Deno.env.get('CRM_SITE_URL') || '').trim().replace(/\/+$/, '')].filter(Boolean).concat((Deno.env.get('CRM_WEB_ORIGINS') || '').split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean)).concat(/staging/.test(Deno.env.get('CRM_SITE_URL') || '') ? ['http://localhost:5199'] : []); // the test copy also accepts a local test website
 /* Vercel's private preview copies of the website (used to check changes before they go live) */
 const PREVIEW = /^https:\/\/aa-?landscape[a-z0-9-]*\.vercel\.app$/i;
 const okOrigin = (o) => ALLOWED.includes(o) || PREVIEW.test(o);
@@ -138,7 +176,7 @@ Deno.serve(async (req) => {
   const o = req.headers.get('origin') || '';
   if (o && !okOrigin(o)) return new Response(JSON.stringify({ ok: false, error: 'not allowed from this site' }), { status: 403, headers: H });
   let body = null;
-  try { const raw = await req.text(); if (raw.length > 8000) throw new Error('too big'); body = JSON.parse(raw); } catch (_e) { return new Response(JSON.stringify({ ok: false, error: 'bad request' }), { status: 400, headers: H }); }
+  try { const raw = await req.text(); if (raw.length > 100000) throw new Error('too big'); body = JSON.parse(raw); if (raw.length > 8000 && !(body && body.action === 'plansign')) throw new Error('too big'); } catch (_e) { return new Response(JSON.stringify({ ok: false, error: 'bad request' }), { status: 400, headers: H }); }
   const key = adminKey();
   if (!key) return new Response(JSON.stringify({ ok: false, error: 'not set up' }), { status: 500, headers: H });
   try {

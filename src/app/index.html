@@ -1100,12 +1100,19 @@ textarea{min-height:90px;resize:vertical}
   <h2 id="fpl-title">New maintenance plan</h2>
   <label for="pl-contact">Client</label><select id="pl-contact" required></select>
   <div class="row"><div><label for="pl-name">Plan name</label><input id="pl-name" required autocomplete="off" placeholder="e.g. Hedge maintenance"></div>
-  <div><label for="pl-price">Price per visit, before GST ($)</label><input id="pl-price" type="number" min="0" step="0.01" inputmode="decimal"></div></div>
+  <div><label for="pl-price">Price per visit, including GST ($)</label><input id="pl-price" type="number" min="0" step="0.01" inputmode="decimal"></div></div>
   <div class="row"><div><label for="pl-dur">Each visit takes</label><select id="pl-dur"><option value="60">1 hour</option><option value="90">1.5 hours</option><option value="120">2 hours</option><option value="180" selected>3 hours</option><option value="240">4 hours</option><option value="360">6 hours</option><option value="480">Full day</option></select></div>
   <div><label for="pl-time">Start time</label><input id="pl-time" type="time" step="900" value="08:00"></div></div>
   <label>How often</label>
-  <div class="seg" id="pl-mode" style="margin-bottom:6px"><button type="button" data-pm="months" aria-pressed="true">Set months</button><button type="button" data-pm="weeks" aria-pressed="false">Every few weeks</button></div>
-  <div id="pl-mwrap">
+  <div class="seg" id="pl-mode" style="margin-bottom:6px"><button type="button" data-pm="holiday" aria-pressed="true">Before holidays</button><button type="button" data-pm="months" aria-pressed="false">Set months</button><button type="button" data-pm="weeks" aria-pressed="false">Every few weeks</button></div>
+  <div id="pl-hwrap"><div class="row"><div><label for="pl-visits">Visits a year</label><select id="pl-visits"><option value="1">1 visit</option><option value="2">2 visits</option><option value="3">3 visits</option></select></div>
+    <div id="pl-h1w"><label for="pl-h1">Which holiday</label><select id="pl-h1"><option value="auto">Closest to 12 months after the last cut</option><option value="xmas">Before Christmas</option><option value="easter">Before Easter</option></select></div></div>
+    <label for="pl-last">Last cut (when the first job was done)</label><input id="pl-last" type="date">
+    <label>Plans to offer the client: price per visit, including GST ($)</label>
+    <div class="row"><div><label for="pl-o1">1 visit a year</label><input id="pl-o1" type="number" min="0" step="0.01" inputmode="decimal"></div><div><label for="pl-o2">2 visits a year</label><input id="pl-o2" type="number" min="0" step="0.01" inputmode="decimal"></div><div><label for="pl-o3">3 visits a year</label><input id="pl-o3" type="number" min="0" step="0.01" inputmode="decimal"></div></div>
+    <p class="note" id="pl-onote"></p>
+    <p class="note">Visits are booked into the weeks just before Easter and Christmas (5 weeks to 4 days out), on the free weekday closest to 2 weeks before. 3 visits a year adds one in early spring (8 Sep to 10 Oct). Nothing is booked in winter, visits in a plan are always at least 10 weeks apart, and the first visit is never too soon after the last cut (2 months on 3 visits, 4 months on 2 visits, 6 months on 1 visit). If that rules out the Easter visit, an autumn one (20 Apr to 31 May) is booked instead.</p></div>
+  <div id="pl-mwrap" hidden>
     <div class="mgrid" id="pl-months"></div>
     <div class="row"><div><label for="pl-nth">Which week</label><select id="pl-nth"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="4">4th</option><option value="5">Last</option></select></div>
     <div><label for="pl-wd">Day</label><select id="pl-wd"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></div></div>
@@ -3715,16 +3722,35 @@ function nthWeekday(y,m,nth,wd){
   if(nth===5){const last=new Date(y,m+1,0);const back=(((last.getDay()+6)%7)-wd+7)%7;return new Date(y,m,last.getDate()-back)}
   const first=new Date(y,m,1);const off=(wd-((first.getDay()+6)%7)+7)%7;return new Date(y,m,1+off+(nth-1)*7);
 }
+/* visits timed just before Easter and Christmas (plus early spring on 3 a year); never in winter, never too soon after the last cut */
+function easterSun(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;return new Date(y,mo-1,da)}
+const HOLD={easter:y=>addD(easterSun(y),-2),xmas:y=>new Date(y,11,25)};const HOLN={easter:'Easter',xmas:'Christmas',spring:'the end of the spring window',autumn:'winter'};const HGAP={1:180,2:120,3:60};const MING=70;const gapBad=(k,own)=>(own||[]).some(d=>d&&Math.abs(parse(d)-parse(k))<MING*864e5-36e5);
+const HLEAD=14,HLO=35,HHI=4;
+function holSlots(pl,y){const n=Math.min(3,Math.max(1,+pl.visits||2)),out=[];
+  const hol=name=>{const h=HOLD[name](y);out.push({k:ymd(addD(h,-HLEAD)),lo:ymd(addD(h,-HLO)),hi:ymd(addD(h,-HHI)),hol:name,day:ymd(h)})};
+  if(n===1){const h=holPick(pl);if(h!=='xmas')hol('easter');if(h!=='easter')hol('xmas')}
+  else{hol('easter');if(n===3)out.push({k:y+'-09-20',lo:y+'-09-08',hi:y+'-10-10',hol:'spring',day:y+'-10-10'});hol('xmas');
+    /* first job too close to Easter: swap that Easter visit for an autumn one (20 Apr to 31 May) so the growing season is not missed */
+    if(pl.lastCut){const minK=ymd(addD(parse(pl.lastCut),HGAP[n])),e=out[0];if(e.hi<minK&&e.day>pl.lastCut&&minK<=y+'-05-31')out[0]={k:y+'-05-05',lo:y+'-04-20',hi:y+'-05-31',hol:'autumn',day:y+'-05-31'}}}
+  return out}
+/* 1 visit a year: the holiday closest to 12 months after the last cut, unless the rep picked one */
+function holPick(pl){if(pl.h1==='easter'||pl.h1==='xmas')return pl.h1;const lc=pl.lastCut||pl.start||today(),t=addD(parse(lc),365).getTime(),lo=ymd(addD(parse(lc),HGAP[1]));let best='xmas',bd=Infinity;
+  for(let y=parse(lc).getFullYear();y<=parse(lc).getFullYear()+2;y++)for(const n of ['easter','xmas']){const k=addD(HOLD[n](y),-HLEAD);if(ymd(k)<lo)continue;const d=Math.abs(k.getTime()-t);if(d<bd){bd=d;best=n}}return best}
+function holWin(pl,k){const y=parse(k).getFullYear();for(const yy of [y,y+1])for(const w of holSlots(pl,yy))if(k>=w.lo&&k<=w.hi)return w;return null}
+const holDesc=pl=>{const n=Math.min(3,Math.max(1,+pl.visits||2));return n===1?(holPick(pl)==='easter'?'Before Easter':'Before Christmas'):n===2?'Before Easter and before Christmas':'Before Easter, in spring and before Christmas'};
 function planDates(pl,from,until){
   const out=[];if(!from||from>until)return out;
+  if(pl.mode==='holiday'){const y0=parse(from).getFullYear(),yrs=Math.max(1,Math.round((parse(until)-parse(from))/864e5/365)),need=perYear(pl)*yrs,minK=pl.lastCut?ymd(addD(parse(pl.lastCut),HGAP[perYear(pl)])):'';for(let y=y0;y<=y0+yrs+2&&out.length<need;y++)for(const w of holSlots(pl,y)){if(w.hi<from||w.hi<minK||out.length>=need)continue;out.push([w.k,from,minK].sort().pop())}return out}
   if(pl.mode==='weeks'){let d=parse(pl.start);const step=7*(+pl.every||2);while(ymd(d)<from)d=addD(d,step);while(ymd(d)<=until&&out.length<80){out.push(ymd(d));d=addD(d,step)}return out}
   const f=parse(from);for(let i=0;i<=13;i++){const y=f.getFullYear()+Math.floor((f.getMonth()+i)/12),m=(f.getMonth()+i)%12;if(!(pl.months||[]).includes(m))continue;const k=ymd(nthWeekday(y,m,+pl.nth||1,+pl.wd||0));if(k>=from&&k<=until)out.push(k)}
   return out;
 }
+const dupV=(pl,k,have)=>pl.mode==='holiday'?(w=>!!w&&[...have].some(d=>d>=w.lo&&d<=w.hi))(holWin(pl,k)):have.has(k);
+const holUntil=(pl,dates,until)=>pl.mode==='holiday'&&dates.length?dates.map(d=>holWin(pl,d)?.hi||d).sort().pop():until;
 const yearOn=k=>ymd(addD(parse(k),365));
 const fdY=k=>k?parse(k).toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'}):'–';
-function planDesc(pl){return pl.mode==='weeks'?(+pl.every===1?'Every week':'Every '+pl.every+' weeks'):((pl.months||[]).length?(pl.months||[]).map(m=>MON[m]).join(', ')+' · '+NTH[+pl.nth||1]+' '+WD[+pl.wd||0]:'No months picked')}
-const perYear=pl=>pl.mode==='weeks'?Math.floor(52/(+pl.every||2)):(pl.months||[]).length;
+function planDesc(pl){return pl.mode==='holiday'?holDesc(pl):pl.mode==='weeks'?(+pl.every===1?'Every week':'Every '+pl.every+' weeks'):((pl.months||[]).length?(pl.months||[]).map(m=>MON[m]).join(', ')+' · '+NTH[+pl.nth||1]+' '+WD[+pl.wd||0]:'No months picked')}
+const perYear=pl=>pl.mode==='holiday'?Math.min(3,Math.max(1,+pl.visits||2)):pl.mode==='weeks'?Math.floor(52/(+pl.every||2)):(pl.months||[]).length;
 const planVisits=id=>S.bookings.filter(b=>b.planId===id);
 async function planInvoice(jid){if(TECH&&window.aalHost)return;const j=S.bookings.find(x=>x.id===jid);if(!j||!j.planId||j.invoiceId||j.visit||!(totalOf(j)>0))return;
   const id=await put('invoices',{created:Date.now(),num:nextNum('invoices'),contactId:j.contactId,jobId:j.id,items:j.items,status:'draft',issued:today(),due:ymd(addD(new Date(),+S.settings.terms||14)),planAuto:true});
@@ -3732,7 +3758,7 @@ async function planInvoice(jid){if(TECH&&window.aalHost)return;const j=S.booking
   const inv=S.invoices.find(x=>x.id===id);await put('alerts',{ts:Date.now(),text:`Draft invoice ${ref('invoices',inv)} (${money(totalOf(inv))}) is ready to send for ${cName(j.contactId)}’s maintenance visit`,contactId:j.contactId,read:false})}
 async function bookVisits(pl,from,until,removed){
   const dates=planDates(pl,from,until);const have=new Set(planVisits(pl.id).filter(b=>!removed||!removed.has(b.id)).map(b=>b.date));let n=0;const c=cById(pl.contactId);const base=nextNum('bookings');
-  for(const date of dates){if(have.has(date))continue;n++;
+  for(const date of dates){if(dupV(pl,date,have))continue;n++;
     await put('bookings',{created:Date.now(),num:base+n-1,contactId:pl.contactId,service:pl.name,address:c?.address||'',date,time:pl.time||'08:00',dur:+pl.dur||180,status:'booked',techs:pl.techs||[],notes:pl.notes||'',items:+pl.price?[{desc:pl.name,qty:1,price:+pl.price}]:[],planId:pl.id})}
   return {n,until};
 }
@@ -3740,14 +3766,20 @@ async function extendPlan(pl,btn){
   const from0=ymd(addD(parse(pl.bookedUntil||today()),1));const from=from0<today()?today():from0;const until=yearOn(pl.bookedUntil||today());
   reviewVisits({...pl,bookedUntil:until},from,until,new Set(),`${pl.name}: next 12 months`);
 }
+function offerRow(pl){const ag=pl.agree||{},signed=ag.status==='signed',c=cById(pl.contactId)||{};
+  const st=signed?'<span class="tag t-green">Signed · booking visits</span>':ag.status==='sent'?'<span class="tag t-amber">Link sent · waiting for signature</span>':'<span class="tag t-amber">Waiting for signature</span>';
+  return `<li><div class="grow"><b style="font-size:16px">${esc(cName(pl.contactId))}${st}</b><span>${esc(pl.name)}</span><div class="pmeta">${(pl.options||[]).map(x=>`<i>${x.visits} visit${x.visits===1?'':'s'} a year · ${money(x.price)} a visit</i>`).join('')}${ag.sentAt?`<i>Link sent ${esc(fdate(ymd(new Date(ag.sentAt))))}</i>`:''}</div></div>
+  <div class="pnext"><span>${signed?'Signed by '+esc(ag.signedBy||''):'Nothing booked until the client signs'}</span>
+  <div class="acts" style="margin-top:8px">${signed?'':`<button class="btn p s" data-psign="${esc(pl.id)}">Sign on this phone</button><button class="btn g s" data-psend="${esc(pl.id)}"${c.phone||c.email?'':' disabled'}>${ag.status==='sent'?'Send link again':'Send link'}</button>`}<button class="btn g s" data-plan="${esc(pl.id)}">Edit</button></div></div></li>`}
 function planRow(pl){
+  if(pl.offer)return offerRow(pl);
   const v=planVisits(pl.id).filter(activeJ);const next=sortJ(v.filter(b=>b.date>=today()&&b.status!=='done'))[0];
   const yr=new Date().getFullYear()+'';const doneYr=v.filter(b=>b.status==='done'&&(b.date||'').startsWith(yr)).length;
   const techs=(pl.techs||[]).map(id=>tById(id)?.name).filter(Boolean).join(' & ')||(pl.flex==='free'?'Any free tech':'Unassigned');
   const soon=pl.active!==false&&pl.bookedUntil&&pl.bookedUntil<=ymd(addD(new Date(),45));
-  return `<li><div class="grow"><b style="font-size:16px">${esc(cName(pl.contactId))}${pl.active===false?'<span class="tag t-grey">Paused</span>':''}</b><span>${esc(pl.name)}</span><div class="pmeta"><i>${esc(planDesc(pl))}</i>${pl.flex==='free'?'<i>Fits around the schedule</i>':''}<i>${esc(((+pl.dur||180)/60)+' h · '+t12(pl.time||'08:00'))}</i><i>${esc(techs)}</i>${+pl.price?`<i>${money(+pl.price)} a visit · ${money(+pl.price*perYear(pl))} a year</i>`:''}</div></div>
+  return `<li><div class="grow"><b style="font-size:16px">${esc(cName(pl.contactId))}${pl.active===false?'<span class="tag t-grey">Paused</span>':''}</b><span>${esc(pl.name)}</span><div class="pmeta">${pl.agree?.status==='signed'?`<i>Agreement signed ${esc(fdate(ymd(new Date(pl.agree.signedAt))))}</i><i>Card: not added yet</i>`:''}<i>${esc(planDesc(pl))}</i>${pl.flex==='free'?'<i>Fits around the schedule</i>':''}<i>${esc(((+pl.dur||180)/60)+' h · '+t12(pl.time||'08:00'))}</i><i>${esc(techs)}</i>${+pl.price?`<i>${money(+pl.price)} a visit · ${money(+pl.price*perYear(pl))} a year</i>`:''}</div></div>
   <div class="pnext">${next?`<span>Next visit</span><b>${esc(fdate(next.date))}</b>`:'<span>No upcoming visits</span>'}<span>${doneYr} done this year · booked to ${esc(fdY(pl.bookedUntil))}</span>
-  <div class="acts" style="margin-top:8px">${soon?`<button class="btn p s" data-extend="${esc(pl.id)}">Book next 12 months</button>`:''}<button class="btn g s" data-plan="${esc(pl.id)}">Edit</button></div></div></li>`;
+  <div class="acts" style="margin-top:8px">${soon?`<button class="btn p s" data-extend="${esc(pl.id)}">Book next 12 months</button>`:''}${pl.agree?.status==='signed'?`<button class="btn g s" data-pview="${esc(pl.id)}">Signed agreement</button>`:''}<button class="btn g s" data-plan="${esc(pl.id)}">Edit</button></div></div></li>`;
 }
 function rPlans(){
   const l=[...S.plans].sort((a,b)=>cName(a.contactId).localeCompare(cName(b.contactId)));
@@ -3755,34 +3787,48 @@ function rPlans(){
   $('plan-banner').hidden=!due;$('plan-banner').textContent=due?`${due} plan${due===1?' is':'s are'} close to the end of the booked visits. Tap “Book next 12 months” to keep them going.`:'';
   $('plan-list').innerHTML=l.length?l.map(planRow).join(''):`<li><div class="grow"><b>No maintenance plans yet</b><span class="note" style="margin:4px 0 0">Set up repeat services, like a hedge trim 3 times a year or a fortnightly mow, and every visit gets booked for the year.</span><div style="margin-top:12px"><button class="btn p" data-new="plan">New plan</button></div></div></li>`;
 }
+const planLink=pl=>SHORT()?location.origin+'/p?'+encodeURIComponent(pl.id):new URL('plan.html?p='+encodeURIComponent(pl.id),location.href).href;
+/* the three plan prices from the client's latest estimate made in the calculator */
+function estPlans(cid){const q=S.quotes.filter(x=>x.contactId===cid&&x.estimate?.result?.plans).sort((a,b)=>(b.created||0)-(a.created||0))[0];if(!q)return null;const p=q.estimate.result.plans,o={};
+  if(p.plan1?.price)o[1]=+p.plan1.price;if(p.plan2?.price)o[2]=+p.plan2.price;if(p.plan3?.price&&!p.plan3.hidden)o[3]=+p.plan3.price;return Object.keys(o).length?{o,dense:!!p.plan3?.hidden,ref:ref('quotes',q)}:null}
+function plOptFill(cid,pl){const e=pl?.options?null:estPlans(cid);for(const n of [1,2,3]){const v=pl?.options?(pl.options.find(x=>+x.visits===n)?.price??''):(e?.o[n]??'');$('pl-o'+n).value=v}
+  $('pl-onote').textContent=pl?.options?'':e?`Filled in from estimate ${e.ref}.${e.dense?' Leighton Green or bamboo: only 1 and 2 visits a year are offered.':''} Leave a box empty to not offer that plan.`:'Fill in a price for each plan you want to offer, then the client picks one and signs. Leave all three empty to book visits straight away without a signature.'}
+const plOpts=()=>[1,2,3].map(n=>({visits:n,price:+$('pl-o'+n).value||0})).filter(x=>x.price>0);
+const lastCutOf=cid=>cid?S.bookings.filter(b=>b.contactId===cid&&!b.visit&&b.status==='done'&&b.date).map(b=>b.date).sort().pop()||'':'';
 let editPl=null,plMode='months';
-function plVals(){return{flex:$('pl-flex').value,days:[...$('pl-days').querySelectorAll('input:checked')].map(i=>+i.value),winFrom:$('pl-wfrom').value||'07:00',winTo:$('pl-wto').value||'16:00',mode:plMode,months:[...$('pl-months').querySelectorAll('input:checked')].map(i=>+i.value),nth:+$('pl-nth').value,wd:+$('pl-wd').value,every:+$('pl-every').value,start:$('pl-start').value}}
+function plVals(){return{flex:$('pl-flex').value,days:[...$('pl-days').querySelectorAll('input:checked')].map(i=>+i.value),winFrom:$('pl-wfrom').value||'07:00',winTo:$('pl-wto').value||'16:00',mode:plMode,visits:+$('pl-visits').value,h1:$('pl-h1').value,lastCut:$('pl-last').value||'',months:[...$('pl-months').querySelectorAll('input:checked')].map(i=>+i.value),nth:+$('pl-nth').value,wd:+$('pl-wd').value,every:+$('pl-every').value,start:$('pl-start').value}}
 function plPrev(){
   const v=plVals();const ds=planDates(v,v.start&&v.start>today()?v.start:today(),yearOn(v.start&&v.start>today()?v.start:today()));
   $('pl-prev').textContent=ds.length?`Books ${ds.length} visit${ds.length===1?'':'s'} over the next 12 months: ${ds.slice(0,6).map(fdate).join(', ')}${ds.length>6?' …':''}`:'Pick when the visits happen to see the dates.';
-  $('pl-mwrap').hidden=plMode!=='months';$('pl-wwrap').hidden=plMode!=='weeks';$('pl-fwrap').hidden=$('pl-flex').value!=='free';
+  $('pl-hwrap').hidden=plMode!=='holiday';$('pl-h1w').hidden=+$('pl-visits').value!==1;if(plMode==='holiday')$('pl-flex').value='free';$('pl-flex').disabled=plMode==='holiday';$('pl-mwrap').hidden=plMode!=='months';$('pl-wwrap').hidden=plMode!=='weeks';$('pl-fwrap').hidden=$('pl-flex').value!=='free';
   document.querySelectorAll('#pl-mode button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pm===plMode));
+  {const off=plMode==='holiday'&&plOpts().length>0&&(!editPl||editPl.offer);$('pl-save').textContent=off?'Save and get it signed':editPl?'Save plan':'Next: check visits';if(off)$('pl-prev').textContent='Nothing is booked yet. Once the client picks a plan and signs, all their visits for the year are booked in one go.'}
 }
 function planForm(pl,pre){
   editPl=pl||null;$('fpl-title').textContent=pl?'Edit maintenance plan':'New maintenance plan';
   clientSelect($('pl-contact'),pl?.contactId||pre?.contactId||'');
   $('pl-name').value=pl?.name||'';$('pl-price').value=pl?.price??'';$('pl-dur').value=String(pl?.dur||180);$('pl-time').value=pl?.time||'08:00';
-  plMode=pl?.mode||'months';$('pl-months').innerHTML=MON.map((m,i)=>`<label><input type="checkbox" value="${i}"${(pl?.months||[]).includes(i)?' checked':''}>${m}</label>`).join('');
+  plMode=pl?.mode||'holiday';$('pl-visits').value=String(pl?.visits||2);$('pl-h1').value=pl?.h1||'auto';$('pl-last').value=pl?.lastCut||lastCutOf(pl?.contactId||pre?.contactId)||'';plOptFill(pl?.contactId||pre?.contactId||'',pl);$('pl-months').innerHTML=MON.map((m,i)=>`<label><input type="checkbox" value="${i}"${(pl?.months||[]).includes(i)?' checked':''}>${m}</label>`).join('');
   $('pl-nth').value=String(pl?.nth||1);$('pl-wd').value=String(pl?.wd??0);$('pl-every').value=String(pl?.every||2);
   $('pl-start').value=pl?.start||today();$('pl-flex').value=pl?.flex||'free';$('pl-wfrom').value=pl?.winFrom||'07:00';$('pl-wto').value=pl?.winTo||'16:00';
   {const dd=pl?.days||[0,1,2,3,4];$('pl-days').innerHTML=WD.map((d,i)=>`<label><input type="checkbox" value="${i}"${dd.includes(i)?' checked':''}>${d}</label>`).join('')}$('pl-notes').value=pl?.notes||'';$('pl-active').checked=pl?.active!==false;
   const sel=pl?.techs||[];$('pl-techs').innerHTML=LT().length?LT().map(t=>`<label><input type="checkbox" value="${esc(t.id)}"${sel.includes(t.id)?' checked':''}><span class="dot" style="background:${esc(t.color)}"></span>${esc(t.name)}</label>`).join(''):'<span class="note">Add technicians in Settings to assign plans.</span>';
-  $('pl-del').hidden=!pl;$('pl-save').textContent=pl?'Save plan':'Next: check visits';plPrev();open('d-plan');
+  $('pl-del').hidden=!pl;plPrev();open('d-plan');
 }
 $('pl-mode').addEventListener('click',e=>{const b=e.target.closest('[data-pm]');if(b){plMode=b.dataset.pm;plPrev()}});
-['pl-months','pl-nth','pl-wd','pl-every','pl-start','pl-flex'].forEach(i=>$(i).addEventListener('change',plPrev));
-$('pl-contact').addEventListener('change',e=>needClient(e.target,'plan',{}));
+['pl-months','pl-nth','pl-wd','pl-every','pl-start','pl-flex','pl-visits','pl-h1','pl-last','pl-o1','pl-o2','pl-o3'].forEach(i=>$(i).addEventListener('change',plPrev));
+$('pl-contact').addEventListener('change',e=>{needClient(e.target,'plan',{});if(!editPl){$('pl-last').value=lastCutOf(e.target.value);plOptFill(e.target.value,null);plPrev()}});
 $('f-plan').addEventListener('submit',async e=>{
   e.preventDefault();const cid=$('pl-contact').value;if(!cid||cid==='__new'){$('pl-contact').focus();return}
-  const v=plVals();if(v.mode==='months'&&!v.months.length){$('pl-prev').textContent='Pick at least one month.';return}
+  const v=plVals();if(v.mode==='holiday')v.flex='free';if(v.mode==='months'&&!v.months.length){$('pl-prev').textContent='Pick at least one month.';return}
   if(v.flex==='free'&&!v.days.length){$('pl-prev').textContent='Pick at least one day that works.';return}
-  const o={...(editPl||{created:Date.now(),id:uid()}),contactId:cid,name:$('pl-name').value.trim()||'Maintenance',price:+$('pl-price').value||0,dur:+$('pl-dur').value,time:$('pl-time').value||'08:00',...v,techs:[...$('pl-techs').querySelectorAll('input:checked')].map(i=>i.value),notes:$('pl-notes').value.trim(),active:$('pl-active').checked};if(o.active===false)o.cancelledAt=editPl?.cancelledAt||Date.now();else delete o.cancelledAt;
-  const keys=['flex','winFrom','winTo','mode','nth','wd','every','start','time','dur'];
+  const o={...(editPl||{created:Date.now(),id:uid()}),contactId:cid,name:$('pl-name').value.trim()||'Maintenance',price:+$('pl-price').value||0,dur:+$('pl-dur').value,time:$('pl-time').value||'08:00',...v,techs:[...$('pl-techs').querySelectorAll('input:checked')].map(i=>i.value),notes:$('pl-notes').value.trim(),active:$('pl-active').checked};
+  if(v.mode==='holiday'&&plOpts().length&&(!editPl||editPl.offer)){const ops=plOpts(),from=today();
+    o.options=ops.map((x,i)=>{const t={...o,visits:x.visits,mode:'holiday'};return {visits:x.visits,price:x.price,months:holDesc(t),first:planDates(t,from,yearOn(from))[0]||'',rec:i===ops.length-1}});
+    const top=ops[ops.length-1];Object.assign(o,{offer:true,active:false,visits:top.visits,price:top.price,flex:'free',agree:editPl?.agree||{status:'ready'}});delete o.cancelledAt;
+    $('d-plan').close();await put('plans',o);if(!editPl)log('job',cid,`${o.name}: plan offer made (${ops.map(x=>x.visits+'×/yr '+money(x.price).replace(/\.00$/,'')).join(', ')}), waiting for signature`);return}
+  if(o.active===false&&!o.offer)o.cancelledAt=editPl?.cancelledAt||Date.now();else delete o.cancelledAt;
+  const keys=['flex','winFrom','winTo','mode','nth','wd','every','start','time','dur','visits','h1','lastCut'];
   const sched=!editPl||keys.some(k=>String(editPl[k])!==String(o[k]))||String(editPl.months)!==String(o.months)||String(editPl.days)!==String(o.days)||String(editPl.techs)!==String(o.techs);
   $('d-plan').close();
   const from=o.start>today()?o.start:today();
@@ -3807,25 +3853,67 @@ function slotCheck(techs,date,time,dur,skip,extra){
   const load=techs.map(t=>dayLoad(t,date,skip,extra).reduce((m,j)=>m+(j.e-j.s),0));
   return{ok:true,why:`Fits · ${techs.map((t,i)=>(tById(t)?.name||'Tech')+' has '+(load[i]?(load[i]/60).toFixed(1).replace(/\.0$/,'')+' h':'nothing')+' else booked').join(', ')}`};
 }
-function findSlot(pl,anchor,skip,extra){
+function findSlot(pl,anchor,skip,extra,own){
   const dur=+pl.dur||180;
   if(pl.flex!=='free'){const techs=pl.techs||[];return{date:anchor,time:pl.time||'08:00',techs,...slotCheck(techs,anchor,pl.time||'08:00',dur,skip,extra)}}
-  const a=parse(anchor),m=a.getMonth();const range=pl.mode==='weeks'?3:20;const cands=[anchor];
-  for(let i=1;i<=range;i++){for(const k of [ymd(addD(a,i)),ymd(addD(a,-i))])cands.push(k)}
+  const a=parse(anchor),m=a.getMonth();const range=pl.mode==='weeks'?3:20;let cands=[anchor];const hw=pl.mode==='holiday'?holWin(pl,anchor):null;
+  if(hw){cands=[];for(let d=parse(hw.lo);ymd(d)<=hw.hi;d=addD(d,1))cands.push(ymd(d));const A=a.getTime();cands.sort((x,y)=>Math.abs(parse(x)-A)-Math.abs(parse(y)-A)||(x<y?-1:1))}
+  else for(let i=1;i<=range;i++){for(const k of [ymd(addD(a,i)),ymd(addD(a,-i))])cands.push(k)}
   const days=pl.days?.length?pl.days:[0,1,2,3,4];const w0=mins(pl.winFrom||'07:00'),w1=mins(pl.winTo||'16:00');
   const times=[];const pref=mins(pl.time||'08:00');if(pref>=w0&&pref+dur<=w1)times.push(pref);for(let t=w0;t+dur<=w1;t+=30)if(t!==pref)times.push(t);
-  const crews=pl.techs?.length?[pl.techs]:(LT().length?LT().map(t=>[t.id]):[[]]);
+  const crews=pl.techs?.length?[pl.techs]:(u=>u.length?u:[[]])(schedUnits().filter(u=>u.sub!=='Sales rep').map(u=>u.ids));
   for(const date of cands){
-    if(date<today())continue;const d=parse(date);if(pl.mode!=='weeks'&&d.getMonth()!==m)continue;if(!days.includes((d.getDay()+6)%7))continue;
+    if(date<(hw?ymd(addD(new Date(),2)):today()))continue;if(hw&&(gapBad(date,own)||pl.lastCut&&date<ymd(addD(parse(pl.lastCut),HGAP[perYear(pl)]))))continue;const d=parse(date);if(!hw&&pl.mode!=='weeks'&&d.getMonth()!==m)continue;if(!days.includes((d.getDay()+6)%7))continue;
     const order=[...crews].sort((x,y)=>x.reduce((s,t)=>s+dayLoad(t,date,skip,extra).length,0)-y.reduce((s,t)=>s+dayLoad(t,date,skip,extra).length,0));
     for(const techs of order)for(const t of times){const time=pad(Math.floor(t/60))+':'+pad(t%60);const r=slotCheck(techs,date,time,dur,skip,extra);if(r.ok)return{date,time,techs,...r}}
   }
-  const techs=pl.techs||[];return{date:anchor,time:pl.time||'08:00',techs,ok:false,why:'No free slot found nearby. Pick a day and time yourself.'};
+  const techs=pl.techs||[];return{date:anchor,time:pl.time||'08:00',techs,ok:false,why:hw?`No free slot left before ${HOLN[hw.hol]} that is at least ${MING/7} weeks from the other visits. Pick a day and time yourself.`:'No free slot found nearby. Pick a day and time yourself.'};
 }
+async function sendPlanLink(pl,btn){const c=cById(pl.contactId)||{};if(dndStop(c)||sending.has('pl'+pl.id))return;sending.add('pl'+pl.id);setTimeout(()=>sending.delete('pl'+pl.id),8000);if(btn){btn.disabled=true;btn.textContent='Sending…'}
+  const biz=S.settings.biz||'All Aspects Landscapes',link=planLink(pl),to=[];
+  if(c.email&&await sendEmail(pl.contactId,`Your hedge maintenance plan from ${biz}`,`Hi ${first(c)},\n\nHere is your hedge maintenance plan. You can see what each plan includes, pick the one that suits you, and sign online. It takes about two minutes:\n\n${link}\n\nNothing is charged today. You only pay after each visit, and you can cancel any time.\n\nJust reply to this email if you have any questions.`))to.push(c.email);
+  if(c.phone&&await sendSms(pl.contactId,`Hi ${first(c)}, here's your hedge maintenance plan from ${biz}. Pick your plan and sign here: ${link}`))to.push(c.phone);
+  if(to.length){const cur=S.plans.find(x=>x.id===pl.id)||pl;if(cur.agree?.status!=='signed')await put('plans',{...cur,agree:{...(cur.agree||{}),status:'sent',sentAt:Date.now()}});flash('Plan link sent to '+to.join(' and '))}else{flash('Could not send: no phone or email, or Do not disturb is on');if(btn){btn.disabled=false;btn.textContent='Send link'}}}
+/* a signed plan offer: book every visit for the year in one go, then tell the client their dates */
+let finBusy=false;
+async function finalizePlans(){if(finBusy||!loaded&&db||TECH)return;finBusy=true;try{
+  for(const pl0 of [...S.plans]){const ag=pl0.agree||{};if(!pl0.offer||ag.status!=='signed'||ag.bookedAt||(ag.lockAt||0)>Date.now()-9e4)continue;
+    await put('plans',{...pl0,agree:{...ag,lockAt:Date.now()}});
+    const pl={...pl0,offer:false,active:true,mode:'holiday',flex:'free',visits:+ag.visits||pl0.visits,price:+ag.price||pl0.price,start:today()};delete pl.cancelledAt;
+    const from=today(),until=yearOn(from),have=new Set(planVisits(pl.id).filter(activeJ).map(b=>b.date)),props=[];
+    for(const k of planDates(pl,from,until)){if(dupV(pl,k,have))continue;props.push({...findSlot(pl,k,new Set(),props,[...have,...props.filter(x=>x.ok).map(x=>x.date)]),dur:+pl.dur||180,k})}
+    const c=cById(pl.contactId)||{},good=props.filter(x=>x.ok),bad=props.filter(x=>!x.ok),base=nextNum('bookings');let n=0;
+    for(const x of good){n++;await put('bookings',{created:Date.now(),num:base+n-1,contactId:pl.contactId,service:pl.name,address:c.address||'',date:x.date,time:x.time,dur:x.dur,status:'booked',techs:x.techs||[],notes:pl.notes||'',items:[{desc:pl.name,qty:1,price:+pl.price}],planId:pl.id})}
+    await put('plans',{...pl,bookedUntil:holUntil(pl,props.map(x=>x.ok?x.date:x.k),until),agree:{...ag,bookedAt:Date.now(),lockAt:0}});
+    const ds=good.map(x=>fdate(x.date)).join(', ');log('job',pl.contactId,`${pl.name}: agreement signed, ${n} visit${n===1?'':'s'} booked (${ds})`);
+    await put('alerts',{ts:Date.now(),text:`${cName(pl.contactId)}’s plan is signed and booked: ${n} visit${n===1?'':'s'} a year (${ds})`,contactId:pl.contactId,read:false});
+    for(const x of bad){const w=holWin(pl,x.k);await put('alerts',{ts:Date.now(),text:`${cName(pl.contactId)}’s plan visit ${w?'before '+HOLN[w.hol]:'near '+fdate(x.k)} could not be booked: no free slot. Pick a day for it.`,contactId:pl.contactId,read:false})}
+    if(n&&!c.dnd){const biz=S.settings.biz||'All Aspects Landscapes',link=planLink(pl),list=good.map(x=>'• '+parse(x.date).toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long',year:'numeric'})).join('\n');
+      if(c.email)await sendEmail(pl.contactId,`You're on the plan: your hedge visits are booked`,`Hi ${first(c)},\n\nThanks for joining our hedge maintenance plan. Your visits for the next 12 months are booked:\n\n${list}\n\nWe'll remind you the day before each one. You pay after each visit, and you can cancel any time by phone, text or email.\n\nYour signed agreement is here any time you need it: ${link}`);
+      if(c.phone)await sendSms(pl.contactId,`Hi ${first(c)}, thanks for joining the ${biz} maintenance plan. Your visits are booked: ${good.map(x=>fdate(x.date)).join('; ')}. Your signed agreement: ${link}`)}
+  }}catch(e){console.error(e)}finally{finBusy=false}}
+setInterval(finalizePlans,30000);setTimeout(finalizePlans,8000);
+/* holiday plans renew themselves: 60 days before the booked visits run out, the whole next year is booked in one go */
+let renewBusy=false;
+async function renewPlans(){if(renewBusy||!loaded&&db||TECH)return;renewBusy=true;try{
+  const lim=ymd(addD(new Date(),60));
+  for(const pl0 of [...S.plans]){if(pl0.active===false||pl0.mode!=='holiday'||!pl0.bookedUntil||pl0.bookedUntil>lim||(pl0.renewAt||0)>Date.now()-6e5)continue;
+    const pl={...pl0,renewAt:Date.now()};await put('plans',pl);
+    const f0=ymd(addD(parse(pl.bookedUntil),1)),from=f0<today()?today():f0,until=yearOn(from);
+    const have=new Set(planVisits(pl.id).filter(activeJ).map(b=>b.date)),props=[];
+    for(const k of planDates(pl,from,until)){if(dupV(pl,k,have))continue;props.push({...findSlot(pl,k,new Set(),props,[...have,...props.filter(x=>x.ok).map(x=>x.date)]),dur:+pl.dur||180,k})}
+    const c=cById(pl.contactId),good=props.filter(x=>x.ok),bad=props.filter(x=>!x.ok),base=nextNum('bookings');let n=0;
+    for(const x of good){n++;await put('bookings',{created:Date.now(),num:base+n-1,contactId:pl.contactId,service:pl.name,address:c?.address||'',date:x.date,time:x.time,dur:x.dur,status:'booked',techs:x.techs||[],notes:pl.notes||'',items:+pl.price?[{desc:pl.name,qty:1,price:+pl.price}]:[],planId:pl.id})}
+    await put('plans',{...pl,bookedUntil:holUntil(pl,props.map(x=>x.ok?x.date:x.k),until)});
+    if(n){log('job',pl.contactId,`${pl.name}: next ${n} visit${n===1?'':'s'} booked automatically (${good.map(x=>fdate(x.date)).join(', ')})`);
+      await put('alerts',{ts:Date.now(),text:`${cName(pl.contactId)}’s plan renewed: ${n} visit${n===1?'':'s'} booked for the next 12 months (${good.map(x=>fdate(x.date)).join(', ')})`,contactId:pl.contactId,read:false})}
+    for(const x of bad){const w=holWin(pl,x.k);await put('alerts',{ts:Date.now(),text:`${cName(pl.contactId)}’s plan visit ${w?'before '+HOLN[w.hol]:'near '+fdate(x.k)} could not be booked: no free slot. Pick a day for it.`,contactId:pl.contactId,read:false})}
+  }}catch(e){console.error(e)}finally{renewBusy=false}}
+setInterval(renewPlans,300000);setTimeout(renewPlans,20000);
 let rv=null;
 function reviewVisits(pl,from,until,removed,title){
   const anchors=planDates(pl,from,until);const have=new Set(planVisits(pl.id).filter(b=>!removed.has(b.id)).map(b=>b.date));
-  const props=[];for(const k of anchors){if(have.has(k))continue;const r=findSlot(pl,k,removed,props);props.push({...r,dur:+pl.dur||180})}
+  const props=[];for(const k of anchors){if(dupV(pl,k,have))continue;const r=findSlot(pl,k,removed,props,[...have,...props.map(x=>x.date)]);props.push({...r,dur:+pl.dur||180})}
   rv={pl,removed,props,until};$('rv-title').textContent=title;drawRev();open('d-rev');
 }
 function techOpts(sel){const groups=[];if(rv.pl.techs?.length>1)groups.push([rv.pl.techs.join(','),rv.pl.techs.map(t=>tById(t)?.name).filter(Boolean).join(' & ')]);
@@ -3836,13 +3924,13 @@ function drawRev(){
   $('rv-list').innerHTML=rv.props.map((p,i)=>`<div class="rvr" data-i="${i}"><input type="date" data-k="date" value="${esc(p.date)}" aria-label="Visit ${i+1} date"><input type="time" step="900" data-k="time" value="${esc(p.time)}" aria-label="Visit ${i+1} time"><select data-k="techs" aria-label="Visit ${i+1} tech">${techOpts((p.techs||[]).join(','))}</select><button type="button" class="x" data-rm="${i}" aria-label="Skip this visit">×</button><span class="rvs ${p.ok?'ok':'bad'}">${esc(fdate(p.date))} · ${esc(p.why)}</span></div>`).join('');
   $('rv-book').textContent=n?`Book ${n} visit${n===1?'':'s'}`:'Save plan';
 }
-function recheck(){rv.props.forEach((p,i)=>{const others=rv.props.filter((_,j)=>j!==i);Object.assign(p,slotCheck(p.techs||[],p.date,p.time,p.dur,rv.removed,others))});drawRev()}
+function recheck(){const kept=planVisits(rv.pl.id).filter(b=>!rv.removed.has(b.id)&&activeJ(b)).map(b=>b.date);rv.props.forEach((p,i)=>{const others=rv.props.filter((_,j)=>j!==i);Object.assign(p,slotCheck(p.techs||[],p.date,p.time,p.dur,rv.removed,others));if(p.ok&&rv.pl.mode==='holiday'&&gapBad(p.date,[...kept,...others.map(o=>o.date)]))Object.assign(p,{ok:false,why:`Less than ${MING/7} weeks from another visit in this plan. Leave more time for growth.`})});drawRev()}
 $('rv-list').addEventListener('change',e=>{const r=e.target.closest('.rvr');if(!r)return;const p=rv.props[+r.dataset.i];const k=e.target.dataset.k;p[k]=k==='techs'?(e.target.value?e.target.value.split(','):[]):e.target.value;recheck()});
 $('rv-list').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){rv.props.splice(+b.dataset.rm,1);recheck()}});
 $('rv-book').addEventListener('click',async()=>{
   const{pl,removed,props,until}=rv;$('d-rev').close();
   for(const id of removed)await del('bookings',id);
-  await put('plans',{...pl,bookedUntil:until});
+  await put('plans',{...pl,bookedUntil:holUntil(pl,[...planVisits(pl.id).filter(b=>!removed.has(b.id)).map(b=>b.date),...props.map(x=>x.date)].filter(d=>holWin(pl,d)),until)});
   const c=cById(pl.contactId);const base=nextNum('bookings');let n=0;
   for(const p of props){n++;await put('bookings',{created:Date.now(),num:base+n-1,contactId:pl.contactId,service:pl.name,address:c?.address||'',date:p.date,time:p.time,dur:p.dur,status:'booked',techs:p.techs||[],notes:pl.notes||'',items:+pl.price?[{desc:pl.name,qty:1,price:+pl.price}]:[],planId:pl.id})}
   if(n)log('job',pl.contactId,`${pl.name}: ${n} visit${n===1?'':'s'} booked to ${fdY(until)}`);
@@ -3934,10 +4022,12 @@ $('more-btn').addEventListener('click',()=>open('d-more'));
 /* ---------- global clicks ---------- */
 document.addEventListener('click',e=>{
   const g=e.target.closest('[data-gof]');if(g){const scope=g.getAttribute('href').slice(1);if(F[scope]!==undefined)F[scope]=g.dataset.gof}
-  const t=e.target.closest('[data-plan],[data-extend],[data-conv],[data-auto],[data-recipe],[data-swauto],[data-camp],[data-new],[data-call],[data-sms],[data-oc],[data-rec],[data-day],[data-tpl],[data-f],[data-tech],[data-team],[data-svc],[data-go]');if(!t)return;
+  const t=e.target.closest('[data-plan],[data-extend],[data-psign],[data-psend],[data-pview],[data-conv],[data-auto],[data-recipe],[data-swauto],[data-camp],[data-new],[data-call],[data-sms],[data-oc],[data-rec],[data-day],[data-tpl],[data-f],[data-tech],[data-team],[data-svc],[data-go]');if(!t)return;
   const d=t.dataset;
   if(d.plan){$('d-view').close();planForm(S.plans.find(x=>x.id===d.plan));return}
   if(d.extend){const pl=S.plans.find(x=>x.id===d.extend);if(pl)extendPlan(pl,t);return}
+  if(d.psign||d.pview){const pl=S.plans.find(x=>x.id===(d.psign||d.pview));if(pl)window.open(planLink(pl),'_blank','noopener');return}
+  if(d.psend){const pl=S.plans.find(x=>x.id===d.psend);if(pl)sendPlanLink(pl,t);return}
   if(d.conv){$('d-view').close();openConv(d.conv,d.chan);return}
   if(d.auto){autoForm(S.automations.find(x=>x.id===d.auto));return}
 

@@ -13,5 +13,8 @@ const db={doc(path){const i=path.indexOf('/'),col=path.slice(0,i),id=path.slice(
     if(!last)return snap(null);const r=await load(last);if(col==='settings'&&id==='main')return snap(r&&r.settings);if(col==='contacts'&&r&&r.quote&&r.quote.contactId===id)return snap(r.contact);return snap(null)},
   async update(v){if(col==='quotes'&&v&&(v.status==='approved'||v.status==='declined')){const r=await rpc('pub_quote_answer',{p_id:id,p_accept:v.status==='approved'});if(!r||!r.ok)throw new Error('That did not go through');cache.delete(id)}},
   async set(){}}}};
+/* maintenance plan signing page: view one plan by its private link, and sign it */
+const fn=async body=>{const r=await fetch(url+'/functions/v1/crm-web',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});return r.json().catch(()=>null)};
+if(url)window.aalPlan={async get(id){const d=await fn({action:'plan',id});return d&&d.ok?d.plan:null},async sign(id,v){return (await fn({action:'plansign',id,name:v.name,sig:v.sig,option:v.option}))||{ok:false}}};
 if(url&&key)window.claude={use:async n=>{if(n==='db')return db;throw new Error('Not available')}};
 })();

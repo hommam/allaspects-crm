@@ -1,0 +1,37 @@
+const {chromium}=require('playwright-core');
+(async()=>{
+ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox']});
+ const errs=[];let pass=0,fail=0;const ok=(c,n)=>{c?pass++:(fail++,console.log('FAIL',n))};
+ const cx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,hasTouch:true,isMobile:true});
+ const open=async u=>{const p=await cx.newPage();p.on('pageerror',e=>errs.push(e.message));await p.goto('http://localhost:8765/plan.html?'+u);return p};
+ const sign=p=>p.evaluate(()=>{const cv=document.getElementById('cv');cv.scrollIntoView({block:'center'});const r=cv.getBoundingClientRect();const ev=(n,x,y)=>cv.dispatchEvent(new PointerEvent(n,{clientX:x,clientY:y,pointerId:1,bubbles:true}));cv.setPointerCapture=()=>{};ev('pointerdown',r.left+30,r.top+90);for(let i=1;i<=60;i++)ev('pointermove',r.left+30+i*4,r.top+90+Math.sin(i/4)*25);ev('pointerup',r.left+270,r.top+90)});
+ const lc=p=>p.evaluate(()=>{const lum=c=>{const m=c.match(/[\d.]+/g).map(Number);const f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)};return .2126*f(m[0])+.7152*f(m[1])+.0722*f(m[2])};const bg=e=>{while(e){const b=getComputedStyle(e).backgroundColor;if(b&&!/rgba\(0, 0, 0, 0\)|transparent/.test(b))return b;e=e.parentElement}return 'rgb(255,255,255)'};const out=[];document.querySelectorAll('body *').forEach(e=>{if(!e.offsetParent||![...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()))return;const a=lum(getComputedStyle(e).color),b=lum(bg(e));const r=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);if(r<4.5)out.push(e.tagName+'.'+e.className+':'+e.textContent.trim().slice(0,30)+':'+r.toFixed(2))});return out});
+ const p=await open('demo=1');await p.waitForSelector('#cv');
+ ok((await p.$$('.tile')).length===3,'3 tiles');
+ ok(await p.$eval('input[name=opt][value="2"]',e=>e.checked),'recommended preselected');
+ ok((await p.$eval('#pk',e=>e.textContent)).includes('3 visits a year')&&(await p.$$('#pk li.y')).length===6,'3 visits: all 6 perks');
+ ok((await p.$eval('#go',e=>e.textContent))==='Sign agreement · 3 visits a year','button names plan');
+ ok((await p.$eval('#need',e=>e.textContent)).startsWith('Tick all three'),'ticks needed');
+ let l=await lc(p);ok(l.length===0,'contrast 3 '+l);
+ await p.screenshot({path:'/home/claude/planprev/n1.png'});
+ await p.click('.tile:nth-child(2)',{position:{x:20,y:30}});await p.waitForTimeout(100);
+ await p.check('input[name=opt][value="0"]',{force:true});
+ ok((await p.$$('#pk li.y')).length===3&&(await p.$$('#pk li.n')).length===3,'1 visit: 3 in, 3 out');
+ ok((await p.$eval('#s-often',e=>e.textContent))==='1 visit a year (Before Christmas)','summary follows');
+ ok((await p.$eval('#go',e=>e.textContent))==='Sign agreement · 1 visit a year','button follows');
+ l=await lc(p);ok(l.length===0,'contrast 1 '+l);
+ await p.screenshot({path:'/home/claude/planprev/n2.png'});
+ await p.check('input[name=opt][value="1"]',{force:true});
+ ok((await p.$$('#pk li.y')).length===5,'2 visits: 5 perks');ok((await p.$eval('#s-price',e=>e.textContent)).includes('$1,520.00 a year'),'yearly');
+ for(const c of await p.$$('.ck'))await c.check();await sign(p);
+ ok(!(await p.$eval('#go',e=>e.disabled)),'enabled');
+ await p.click('#go');await p.waitForSelector('.big');ok((await p.$eval('#app',e=>e.textContent)).includes('2 visits a year (Before Easter and before Christmas)'),'signed keeps choice');
+ l=await lc(p);ok(l.length===0,'contrast signed '+l);
+ const q=await open('demo=1&opts=2');await q.waitForSelector('#cv');ok((await q.$$('.tile')).length===2,'2 tiles when only 2 offered');ok(!(await q.$eval('#app',e=>e.textContent)).includes('3 visits a year'),'no 3-visit for dense hedges');ok((await q.$$('#pk li.y')).length===6,'top plan of two gets every benefit');await q.check('input[name=opt][value="0"]',{force:true});ok((await q.$$('#pk li.y')).length===3,'lower plan of two gets the base three');await q.check('input[name=opt][value="1"]',{force:true});
+ await q.screenshot({path:'/home/claude/planprev/n3.png'});
+ const r=await open('demo=1&opts=0');await r.waitForSelector('#cv');ok(!(await r.$('.tiles'))&&(await r.$eval('#go',e=>e.textContent))==='Sign agreement','single plan mode');
+ const d=await b.newPage({viewport:{width:1100,height:900}});await d.goto('http://localhost:8765/plan.html?demo=1');await d.waitForSelector('#cv');await d.screenshot({path:'/home/claude/planprev/nd.png'});
+ // keyboard
+ await d.focus('input[name=opt][value="2"]');await d.keyboard.press('ArrowLeft');ok(await d.$eval('input[name=opt][value="1"]',e=>e.checked),'arrow keys change plan');
+ ok(errs.length===0,'errors '+errs);console.log('pass',pass,'fail',fail);await b.close();
+})();

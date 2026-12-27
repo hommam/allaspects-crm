@@ -1101,12 +1101,19 @@ textarea{min-height:90px;resize:vertical}
   <h2 id="fpl-title">New maintenance plan</h2>
   <label for="pl-contact">Client</label><select id="pl-contact" required></select>
   <div class="row"><div><label for="pl-name">Plan name</label><input id="pl-name" required autocomplete="off" placeholder="e.g. Hedge maintenance"></div>
-  <div><label for="pl-price">Price per visit, before GST ($)</label><input id="pl-price" type="number" min="0" step="0.01" inputmode="decimal"></div></div>
+  <div><label for="pl-price">Price per visit, including GST ($)</label><input id="pl-price" type="number" min="0" step="0.01" inputmode="decimal"></div></div>
   <div class="row"><div><label for="pl-dur">Each visit takes</label><select id="pl-dur"><option value="60">1 hour</option><option value="90">1.5 hours</option><option value="120">2 hours</option><option value="180" selected>3 hours</option><option value="240">4 hours</option><option value="360">6 hours</option><option value="480">Full day</option></select></div>
   <div><label for="pl-time">Start time</label><input id="pl-time" type="time" step="900" value="08:00"></div></div>
   <label>How often</label>
-  <div class="seg" id="pl-mode" style="margin-bottom:6px"><button type="button" data-pm="months" aria-pressed="true">Set months</button><button type="button" data-pm="weeks" aria-pressed="false">Every few weeks</button></div>
-  <div id="pl-mwrap">
+  <div class="seg" id="pl-mode" style="margin-bottom:6px"><button type="button" data-pm="holiday" aria-pressed="true">Before holidays</button><button type="button" data-pm="months" aria-pressed="false">Set months</button><button type="button" data-pm="weeks" aria-pressed="false">Every few weeks</button></div>
+  <div id="pl-hwrap"><div class="row"><div><label for="pl-visits">Visits a year</label><select id="pl-visits"><option value="1">1 visit</option><option value="2">2 visits</option><option value="3">3 visits</option></select></div>
+    <div id="pl-h1w"><label for="pl-h1">Which holiday</label><select id="pl-h1"><option value="auto">Closest to 12 months after the last cut</option><option value="xmas">Before Christmas</option><option value="easter">Before Easter</option></select></div></div>
+    <label for="pl-last">Last cut (when the first job was done)</label><input id="pl-last" type="date">
+    <label>Plans to offer the client: price per visit, including GST ($)</label>
+    <div class="row"><div><label for="pl-o1">1 visit a year</label><input id="pl-o1" type="number" min="0" step="0.01" inputmode="decimal"></div><div><label for="pl-o2">2 visits a year</label><input id="pl-o2" type="number" min="0" step="0.01" inputmode="decimal"></div><div><label for="pl-o3">3 visits a year</label><input id="pl-o3" type="number" min="0" step="0.01" inputmode="decimal"></div></div>
+    <p class="note" id="pl-onote"></p>
+    <p class="note">Visits are booked into the weeks just before Easter and Christmas (5 weeks to 4 days out), on the free weekday closest to 2 weeks before. 3 visits a year adds one in early spring (8 Sep to 10 Oct). Nothing is booked in winter, visits in a plan are always at least 10 weeks apart, and the first visit is never too soon after the last cut (2 months on 3 visits, 4 months on 2 visits, 6 months on 1 visit). If that rules out the Easter visit, an autumn one (20 Apr to 31 May) is booked instead.</p></div>
+  <div id="pl-mwrap" hidden>
     <div class="mgrid" id="pl-months"></div>
     <div class="row"><div><label for="pl-nth">Which week</label><select id="pl-nth"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="4">4th</option><option value="5">Last</option></select></div>
     <div><label for="pl-wd">Day</label><select id="pl-wd"><option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option></select></div></div>
