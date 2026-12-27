@@ -3016,8 +3016,8 @@ async function sendQuote(qid){if(sending.has('q'+qid))return;sending.add('q'+qid
   if(!c.email&&!c.phone){alertBar(`Add an email or mobile number for ${c.name||'this client'} to send the estimate.`);return}
   let f={name:pdfName(q,'quote'),id:null,link:''};try{f=await storePdf(q,'quote')}catch(e){}
   const tot=money(totalOf(q))+(S.settings.gst!==false?' inc GST':''),to=[];
-  if(c.email){await sendEmail(q.contactId,`Your estimate ${ref('quotes',q)} from ${S.settings.biz||'All Aspects Landscapes'}`,`Hi ${first(c)},\n\nPlease find your estimate ${ref('quotes',q)} attached, for ${tot}. It's valid for 30 days.\n\nView and accept your estimate online: ${approveLink(q)}\n\nJust reply to this email if you'd like to go ahead or have any questions.${(S.settings.quoteDocs||[]).length?'\n\nWe’ve also attached our insurance certificates of currency for your records.':''}`+sig(),[{name:f.name,id:f.id},...(S.settings.quoteDocs||[])]);to.push(c.email)}
-  if(c.phone){await sendSms(q.contactId,`Hi ${first(c)}, here's your estimate ${ref('quotes',q)} from ${S.settings.biz||'All Aspects Landscapes'} for ${tot}. View and accept it here: ${approveLink(q)}`);to.push(c.phone)}
+  if(c.email){await sendEmail(q.contactId,`Your estimate ${ref('quotes',q)} from ${S.settings.biz||'All Aspects Landscapes'}`,`Hi ${first(c)},\n\nPlease find your estimate ${ref('quotes',q)} attached, for ${tot}. It's valid for 30 days.\n\nView and accept your estimate online: ${approveLink(q)}${(po=>po?`\n\nWant your hedges kept that way all year? See our maintenance plans and join here: ${planLink(po)}`:'')(planOffer(q.contactId))}\n\nJust reply to this email if you'd like to go ahead or have any questions.${(S.settings.quoteDocs||[]).length?'\n\nWe’ve also attached our insurance certificates of currency for your records.':''}`+sig(),[{name:f.name,id:f.id},...(S.settings.quoteDocs||[])]);to.push(c.email)}
+  if(c.phone){await sendSms(q.contactId,`Hi ${first(c)}, here's your estimate ${ref('quotes',q)} from ${S.settings.biz||'All Aspects Landscapes'} for ${tot}. View and accept it here: ${approveLink(q)}${(po=>po?` Maintenance plans: ${planLink(po)}`:'')(planOffer(q.contactId))}`);to.push(c.phone)}{const po=planOffer(q.contactId);if(po&&to.length&&po.agree?.status==='ready')await put('plans',{...po,agree:{...po.agree,status:'sent',sentAt:Date.now()}})}
   const cur=S.quotes.find(x=>x.id===q.id);if(cur)await put('quotes',{...cur,status:(cur.status||'draft')==='draft'?'sent':cur.status,sentAt:cur.sentAt||Date.now(),pdf:f.id?{id:f.id,name:f.name}:cur.pdf});
   put('contacts',{...cById(q.contactId),lastTouch:Date.now()});
   alertBar(`Estimate ${ref('quotes',q)} sent by ${to.map(x=>x.includes('@')?'email':'text').join(' and ')}`);
@@ -3263,7 +3263,7 @@ function fillRec(){
   }else if(kind==='quote'){
     const s=r.status||'draft';title='Quote for '+cName(r.contactId);st=tag('quote',s)+diffTag(r);
     meta=metaBox('Client',clientLink(r.contactId))+metaBox('For',esc(r.title))+metaBox('Total',`<b>${money(totalOf(r))}</b>`);
-    acts=A('sendq',s==='draft'?'Send estimate':'Resend estimate',s==='draft')+A('pdf','Download PDF')+(s==='draft'||s==='sent'?A('approve','Mark approved',s==='sent')+A('decline','Declined'):'')+(TECH?'':(s!=='converted'&&s!=='declined'?A('q2j','Convert to job',s==='approved'):'')+(r.jobId&&S.bookings.some(j=>j.id===r.jobId)?A('openjob','View job'):''));
+    acts=A('sendq',s==='draft'?'Send estimate':'Resend estimate',s==='draft')+A('pdf','Download PDF')+(s==='draft'||s==='sent'?A('approve','Mark approved',s==='sent')+A('decline','Declined'):'')+(TECH?'':(s!=='converted'&&s!=='declined'?A('q2j','Convert to job',s==='approved'):'')+(r.jobId&&S.bookings.some(j=>j.id===r.jobId)?A('openjob','View job'):'')+(s!=='declined'&&estPlans(r.contactId)?(po=>po?(po.agree?.status==='signed'?'':A('qpsign','Sign plan on this phone',true)+A('qpsend',po.agree?.status==='sent'?'Send plan link again':'Send plan link')):S.plans.some(x=>x.contactId===r.contactId&&x.active!==false)?'':A('qplan','Offer maintenance plan',true))(planOffer(r.contactId)):''));
     body=itemsTable(r)+(r.notes?`<p style="white-space:pre-wrap">${esc(r.notes)}</p>`:'')+estHtml(r.estimate,false);
   }else if(kind==='job'){
     const s=r.status||'booked';title=(r.visit?'Quote for ':'Job for ')+cName(r.contactId);st=tag('job',s)+diffTag(r);
@@ -3306,6 +3306,9 @@ $('rec-acts').addEventListener('click',async e=>{
   else if(a==='approve'){await put('quotes',{...r,status:'approved'});log('quote',r.contactId,'Quote '+ref('quotes',r)+' approved')}
   else if(a==='decline'){await put('quotes',{...r,status:'declined'});log('quote',r.contactId,'Quote '+ref('quotes',r)+' declined')}
   else if(a==='q2j')go(()=>jobForm(null,{contactId:r.contactId,service:r.title,items:r.items,quoteId:r.id,requestId:r.requestId,notes:r.notes,date:''}));
+  else if(a==='qplan')go(()=>planForm(null,{contactId:r.contactId}));
+  else if(a==='qpsign'){const po=planOffer(r.contactId);if(po)window.open(planLink(po),'_blank','noopener')}
+  else if(a==='qpsend'){const po=planOffer(r.contactId);if(po)sendPlanLink(po,b)}
   else if(a==='openjob')showRec('job',r.jobId||S.bookings.find(j=>j.quoteId===r.id)?.id);
   else if(a==='omw'){const send=async()=>{b.disabled=true;if(await sendSms(r.contactId,tplText('omw',r.contactId,'job:'+r.id))){const cur=S.bookings.find(x=>x.id===r.id)||r;await put('bookings',{...cur,omwAt:Date.now(),omwBy:meT()?.id||''});alertBar('“On my way” text sent to '+cName(r.contactId));if(!db)render()}else b.disabled=false};if(omwToday(r))armDel(b,send);else await send()}
   else if(a==='start'){await put('bookings',{...r,status:'inprogress',started:Date.now()});log('job',r.contactId,'Job '+ref('bookings',r)+' started')}
@@ -3787,6 +3790,7 @@ function rPlans(){
   $('plan-banner').hidden=!due;$('plan-banner').textContent=due?`${due} plan${due===1?' is':'s are'} close to the end of the booked visits. Tap “Book next 12 months” to keep them going.`:'';
   $('plan-list').innerHTML=l.length?l.map(planRow).join(''):`<li><div class="grow"><b>No maintenance plans yet</b><span class="note" style="margin:4px 0 0">Set up repeat services, like a hedge trim 3 times a year or a fortnightly mow, and every visit gets booked for the year.</span><div style="margin-top:12px"><button class="btn p" data-new="plan">New plan</button></div></div></li>`;
 }
+const planOffer=cid=>S.plans.find(x=>x.contactId===cid&&x.offer)||null;
 const planLink=pl=>SHORT()?location.origin+'/p?'+encodeURIComponent(pl.id):new URL('plan.html?p='+encodeURIComponent(pl.id),location.href).href;
 /* the three plan prices from the client's latest estimate made in the calculator */
 function estPlans(cid){const q=S.quotes.filter(x=>x.contactId===cid&&x.estimate?.result?.plans).sort((a,b)=>(b.created||0)-(a.created||0))[0];if(!q)return null;const p=q.estimate.result.plans,o={};
@@ -3824,9 +3828,9 @@ $('f-plan').addEventListener('submit',async e=>{
   if(v.flex==='free'&&!v.days.length){$('pl-prev').textContent='Pick at least one day that works.';return}
   const o={...(editPl||{created:Date.now(),id:uid()}),contactId:cid,name:$('pl-name').value.trim()||'Maintenance',price:+$('pl-price').value||0,dur:+$('pl-dur').value,time:$('pl-time').value||'08:00',...v,techs:[...$('pl-techs').querySelectorAll('input:checked')].map(i=>i.value),notes:$('pl-notes').value.trim(),active:$('pl-active').checked};
   if(v.mode==='holiday'&&plOpts().length&&(!editPl||editPl.offer)){const ops=plOpts(),from=today();
-    o.options=ops.map((x,i)=>{const t={...o,visits:x.visits,mode:'holiday'};return {visits:x.visits,price:x.price,months:holDesc(t),first:planDates(t,from,yearOn(from))[0]||'',rec:i===ops.length-1}});
+    o.options=ops.map((x,i)=>{const t={...o,visits:x.visits,mode:'holiday'};return {visits:x.visits,price:x.price,months:holDesc(t),first:o.lastCut?planDates(t,from,yearOn(from))[0]||'':'',rec:i===ops.length-1}});
     const top=ops[ops.length-1];Object.assign(o,{offer:true,active:false,visits:top.visits,price:top.price,flex:'free',agree:editPl?.agree||{status:'ready'}});delete o.cancelledAt;
-    $('d-plan').close();await put('plans',o);if(!editPl)log('job',cid,`${o.name}: plan offer made (${ops.map(x=>x.visits+'×/yr '+money(x.price).replace(/\.00$/,'')).join(', ')}), waiting for signature`);return}
+    $('d-plan').close();await put('plans',o);if(!editPl)log('job',cid,`${o.name}: plan offer made (${ops.map(x=>x.visits+'×/yr '+money(x.price).replace(/\.00$/,'')).join(', ')}), waiting for signature`);if(!editPl){try{$('d-view').close()}catch(e){}location.hash='#plans'}return}
   if(o.active===false&&!o.offer)o.cancelledAt=editPl?.cancelledAt||Date.now();else delete o.cancelledAt;
   const keys=['flex','winFrom','winTo','mode','nth','wd','every','start','time','dur','visits','h1','lastCut'];
   const sched=!editPl||keys.some(k=>String(editPl[k])!==String(o[k]))||String(editPl.months)!==String(o.months)||String(editPl.days)!==String(o.days)||String(editPl.techs)!==String(o.techs);
@@ -3878,9 +3882,12 @@ async function sendPlanLink(pl,btn){const c=cById(pl.contactId)||{};if(dndStop(c
 let finBusy=false;
 async function finalizePlans(){if(finBusy||!loaded&&db||TECH)return;finBusy=true;try{
   for(const pl0 of [...S.plans]){const ag=pl0.agree||{};if(!pl0.offer||ag.status!=='signed'||ag.bookedAt||(ag.lockAt||0)>Date.now()-9e4)continue;
+    /* visits count from the first job: its finished date, or the date it is booked for. No job yet = wait. */
+    const cid0=pl0.contactId,lc=pl0.lastCut||lastCutOf(cid0)||S.bookings.filter(b=>b.contactId===cid0&&!b.visit&&!b.planId&&activeJ(b)&&b.date&&b.status!=='done').map(b=>b.date).sort()[0]||'';
+    if(!lc){if(!ag.waitAt){await put('plans',{...pl0,agree:{...ag,waitAt:Date.now()}});await put('alerts',{ts:Date.now(),text:`${cName(cid0)} signed the maintenance plan before their first job is booked. Their plan visits will be booked automatically as soon as the first job has a date.`,contactId:cid0,read:false})}continue}
     await put('plans',{...pl0,agree:{...ag,lockAt:Date.now()}});
-    const pl={...pl0,offer:false,active:true,mode:'holiday',flex:'free',visits:+ag.visits||pl0.visits,price:+ag.price||pl0.price,start:today()};delete pl.cancelledAt;
-    const from=today(),until=yearOn(from),have=new Set(planVisits(pl.id).filter(activeJ).map(b=>b.date)),props=[];
+    const pl={...pl0,lastCut:lc,offer:false,active:true,mode:'holiday',flex:'free',visits:+ag.visits||pl0.visits,price:+ag.price||pl0.price,start:today()};delete pl.cancelledAt;
+    const from=lc>today()?lc:today(),until=yearOn(from),have=new Set(planVisits(pl.id).filter(activeJ).map(b=>b.date)),props=[];
     for(const k of planDates(pl,from,until)){if(dupV(pl,k,have))continue;props.push({...findSlot(pl,k,new Set(),props,[...have,...props.filter(x=>x.ok).map(x=>x.date)]),dur:+pl.dur||180,k})}
     const c=cById(pl.contactId)||{},good=props.filter(x=>x.ok),bad=props.filter(x=>!x.ok),base=nextNum('bookings');let n=0;
     for(const x of good){n++;await put('bookings',{created:Date.now(),num:base+n-1,contactId:pl.contactId,service:pl.name,address:c.address||'',date:x.date,time:x.time,dur:x.dur,status:'booked',techs:x.techs||[],notes:pl.notes||'',items:[{desc:pl.name,qty:1,price:+pl.price}],planId:pl.id})}
