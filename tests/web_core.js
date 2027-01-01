@@ -19,6 +19,25 @@ const dayLabel = (ymd) => new Intl.DateTimeFormat('en-AU', { weekday: 'long', da
 const activeB = (b) => b && b.date && b.time && b.status !== 'cancelled' && b.status !== 'noshow';
 const colourOf = (h, t) => (h === '3-or-under' && t === 'price-shopping') ? 'red' : (h === '3-or-under' || t === 'price-shopping') ? 'yellow' : 'green';
 
+/* how the lead found the website. The website sends what it saw (`track`); this turns it into the CRM's own source list.
+   An older copy of the website only sends `leadSource` (Google (SEO), Meta or Other). */
+const CH_SOURCE = { meta_ad: 'facebook', meta: 'social', google: 'google', google_ad: 'gads', search: 'search', flyer: 'flyers', site: 'other', direct: 'website' };
+function webVisit(v) {
+  if (!v || typeof v !== 'object' || !Object.hasOwn(CH_SOURCE, String(v.ch))) return null;
+  const out = { ch: String(v.ch) };
+  for (const [k, n] of [['on', 60], ['campaign', 120], ['adset', 120], ['ad', 120], ['page', 120]]) { const x = typeof v[k] === 'string' ? clean(v[k], n) : ''; if (x) out[k] = x; }
+  const at = +v.at; if (at > 1.6e12 && at < 1e13) out.at = Math.round(at);
+  return out;
+}
+function webSource(b) {
+  const first = webVisit(b.track && b.track.first), last = first && webVisit(b.track.last);
+  if (first) return { source: CH_SOURCE[first.ch], info: last ? { first, last } : { first } };
+  const old = clean(b.leadSource, 40), ch = old === 'Meta' ? 'meta' : old === 'Google (SEO)' ? 'google' : 'direct';
+  return { source: CH_SOURCE[ch], info: { first: { ch } } };
+}
+const SOURCE_WORDS = { facebook: 'a Meta ad', social: 'Facebook or Instagram', google: 'Google (SEO)', gads: 'a Google ad', search: 'another search engine', flyers: 'a flyer', other: 'another website' };
+const sourceNote = (w) => SOURCE_WORDS[w.source] ? '. Came from ' + SOURCE_WORDS[w.source] + (w.info.first.ad ? ': "' + w.info.first.ad + '"' : w.source === 'other' && w.info.first.on ? ': ' + w.info.first.on : '') : '';
+
 /* free quote times: exactly the sales reps' availability (weekends only if a rep ticked them), 50-minute visits, never inside the next hour */
 function freeSlots(team, bookings, now) {
   const out = [], n = sydney(now), reps = team.filter((t) => t.role === 'sales' && !t.archived && !/^alex\b/i.test(t.name || ''));
@@ -54,20 +73,23 @@ async function webLead(db, b, now) {
   const need = 'Website form: hedge ' + HEIGHTS[h] + ', wants it ' + TIMEFRAMES[t];
   const lq = { height: h, time: t, suburb: clean(b.serviceSuburb, 60) }; /* the same two answers the CRM's own qualifying boxes use */
   const web = { height: h, timeframe: t, leadSource: clean(b.leadSource, 40) || 'Other', page: clean(b.source, 80), suburb: clean(b.serviceSuburb, 60), at: now };
+  const found = webSource(b);
   const contacts = await db.all('contacts'), key = phoneKey(phone);
   const old = contacts.find((c) => phoneKey(c.data.phone) === key) || contacts.find((c) => String(c.data.email || '').toLowerCase() === email);
   if (old) {
     const c = old.data, parked = !!(c.dnd || ['lost', 'outside'].includes(c.stage));
     const up = { ...c, need, web, lq: { ...(c.lq || {}), ...lq } }; if (!c.email) up.email = email; if (!c.address) up.address = address;
     if (!parked && (c.stage === 'new' || !c.stage)) { up.score = colour; up.scoreBy = 'web'; }
+    /* keep how they first found us. Only fill it in when the CRM didn't know */
+    if (found.source !== 'website' && (!c.source || (c.source === 'website' && !c.srcHand && (!c.srcInfo || c.srcInfo.first.ch === 'direct')))) { up.source = found.source; up.srcInfo = found.info; }
     await db.put('contacts', old.id, up);
-    await db.put('acts', uid(), { type: 'note', contactId: old.id, text: need + ' (filled in the website form again)', ts: now, dir: 'in' });
+    await db.put('acts', uid(), { type: 'note', contactId: old.id, text: need + ' (filled in the website form again)' + sourceNote(found), ts: now });
     await db.put('alerts', uid(), { ts: now, text: (c.name || name) + ' filled in the website form again' + (parked ? ' (currently ' + (c.stage === 'outside' ? 'Outside service area' : c.stage === 'lost' ? 'Lost' : 'Do not disturb') + '). Call them if you want the job' : ''), contactId: old.id, read: false });
     return { status: 200, body: { ok: true, colour: parked ? 'yellow' : colour, lead: old.id, existing: true } };
   }
   const id = uid();
-  await db.put('contacts', id, { name, phone, email, address, status: 'lead', source: 'website', created: now, stage: 'new', stageAt: now, score: colour, scoreBy: 'web', need, web, lq });
-  await db.put('acts', uid(), { type: 'note', contactId: id, text: need, ts: now, dir: 'in' });
+  await db.put('contacts', id, { name, phone, email, address, status: 'lead', source: found.source, srcInfo: found.info, created: now, stage: 'new', stageAt: now, score: colour, scoreBy: 'web', need, web, lq });
+  await db.put('acts', uid(), { type: 'note', contactId: id, text: need + sourceNote(found), ts: now }); /* a note, not a reply from the client: a reply would switch off the instant new-lead message */
   await db.put('alerts', uid(), { ts: now, text: colour === 'yellow' ? name + ' needs a call before booking: ' + (h === '3-or-under' ? 'hedge 3 metres or under' : 'just price shopping') : name + ' came in from the website and can book a quote time online', contactId: id, read: false });
   return { status: 200, body: { ok: true, colour, lead: id } };
 }
@@ -109,3 +131,4 @@ async function webHandle(db, body, now) {
   if (a === 'book') return webBook(db, body, now);
   return { status: 400, body: { ok: false, error: 'unknown action' } };
 }
+

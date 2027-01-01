@@ -19,7 +19,7 @@ const L=(x)=>({action:'lead',name:'Jane Citizen',phone:'0400 111 222',email:'Jan
  r=await webHandle(db,L({website:'http://spam'}),T);ok('bot trap: looks ok, saves nothing',r.body.ok&&(await db.all('contacts')).length===before,r);
  r=await webHandle(db,L({hedgeHeight:'3-or-under',timeframe:'price-shopping'}),T);ok('red: nothing saved',r.body.colour==='red'&&(await db.all('contacts')).length===before,r);
  r=await webHandle(db,L(),T);const id=r.body.lead;const c=await db.get('contacts',id);
- ok('green lead saved in New Lead',r.body.colour==='green'&&c.stage==='new'&&c.score==='green'&&c.source==='website'&&c.email==='jane@example.com'&&c.web.leadSource==='Meta'&&/3–4 metres, wants it as soon as possible/.test(c.need),c);
+ ok('green lead saved in New Lead',r.body.colour==='green'&&c.stage==='new'&&c.score==='green'&&c.source==='social'&&c.email==='jane@example.com'&&c.web.leadSource==='Meta'&&/3–4 metres, wants it as soon as possible/.test(c.need),c);
  ok('green lead: note + alert written',(await db.all('acts')).length===1&&(await db.all('alerts')).length===1);
  r=await webHandle(db,L({name:'Yan Low',phone:'0400999888',email:'y@example.com',hedgeHeight:'3-or-under'}),T);ok('yellow: small hedge',r.body.colour==='yellow'&&(await db.get('contacts',r.body.lead)).score==='yellow',r);
  r=await webHandle(db,L({name:'Pat Shop',phone:'0400999777',email:'p@example.com',hedgeHeight:'4plus',timeframe:'price-shopping'}),T);ok('yellow: tall but price shopping',r.body.colour==='yellow',r);
