@@ -1,0 +1,189 @@
+<!doctype html><html lang="en-AU"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Lead source test (test CRM only)</title></head><body style="font:16px sans-serif;color:#17241a;background:#fff;max-width:640px;margin:20px auto"><h1>Lead source test, test CRM only</h1><p id="seen"></p><label>Name <input id="name"></label><br><label>Phone <input id="phone"></label><br><label>Email <input id="email"></label><br><button id="send">Send lead</button> <button id="reset">Forget me</button><p id="out"></p><script>(() => {
+  // <define:import.meta.env>
+  var define_import_meta_env_default = {};
+
+  // ../aalandscape-website/client/src/lib/leadSource.ts
+  var STORAGE_KEY = "aal_lead_track";
+  var OLD_KEY = "aal_lead_source";
+  var MAX_AGE = 90 * 24 * 60 * 60 * 1e3;
+  var PAID = /^(paid|cpc|ppc|cpm|ads?|paid[-_ ]?social|social[-_ ]?paid|paid[-_ ]?search)$/;
+  var META_TAG = /^(fb|ig|an|msg|th|meta|facebook|instagram|messenger|threads|audience_network)([._-]|$)/;
+  var SEARCH_SITE = /(^|\.)(bing|duckduckgo|ecosia|yandex|startpage|qwant|search\.brave)\.[a-z.]{2,6}$|(^|\.)search\.yahoo\.com$|(^|\.)yahoo\.com$/;
+  var OWN_SITE = /(^|\.)allaspectslandscape\.com\.au$/;
+  function tag(params, name) {
+    const text = (params.get(name) ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+    return /\{.*\}/.test(text) ? "" : text;
+  }
+  function metaName(text) {
+    if (/^(ig|instagram)/.test(text) || /(^|\.)instagram\.com$/.test(text)) return "Instagram";
+    if (/^(fb|facebook)/.test(text) || /(^|\.)(facebook|fb)\.com$/.test(text)) return "Facebook";
+    if (/^(msg|messenger)/.test(text) || /(^|\.)messenger\.com$/.test(text)) return "Messenger";
+    if (/^(th$|threads)/.test(text) || /(^|\.)threads\.(net|com)$/.test(text)) return "Threads";
+    return void 0;
+  }
+  function readVisit(pageUrl, referrer, now = Date.now()) {
+    let params = new URLSearchParams();
+    let page = "";
+    let here = "";
+    try {
+      const url = new URL(pageUrl);
+      params = url.searchParams;
+      page = url.pathname.slice(0, 120);
+      here = url.hostname.toLowerCase();
+    } catch {
+    }
+    let from = "";
+    try {
+      from = new URL(referrer).hostname.toLowerCase();
+    } catch {
+    }
+    if (from === here || OWN_SITE.test(from)) from = "";
+    const source = tag(params, "utm_source").toLowerCase();
+    const medium = tag(params, "utm_medium").toLowerCase();
+    const visit = (ch, on) => {
+      const found = { ch, page, at: now };
+      if (on) found.on = on.slice(0, 60);
+      const campaign = tag(params, "utm_campaign");
+      const adset = tag(params, "utm_term");
+      const ad = tag(params, "utm_content");
+      if (campaign) found.campaign = campaign;
+      if (adset && ch === "meta_ad") found.adset = adset;
+      if (ad) found.ad = ad;
+      return found;
+    };
+    const metaTagged = META_TAG.test(source);
+    const fromMeta = /(^|\.)(facebook|instagram|fb|messenger|threads)\.(com|net)$/.test(from);
+    if (metaTagged && PAID.test(medium)) return visit("meta_ad", metaName(source) ?? metaName(from));
+    if (metaTagged || !source && (params.has("fbclid") || fromMeta)) {
+      return visit("meta", metaName(source) ?? metaName(from));
+    }
+    const googleClick = ["gclid", "gbraid", "wbraid"].some((name) => params.has(name));
+    const googleTagged = /^(google|gmb|gbp)/.test(source);
+    if (googleClick || googleTagged && PAID.test(medium)) return visit("google_ad");
+    if (googleTagged) return visit("google");
+    if (/^(flyer|flyers|leaflet|letterbox|qr)/.test(source)) return visit("flyer");
+    if (source) return visit("site", source);
+    if (/(^|\.)google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(from) || from === "com.google.android.googlequicksearchbox") {
+      return /^(mail|docs|drive|calendar|meet|chat|sites|accounts)\./.test(from) ? visit("site", from) : visit("google");
+    }
+    if (SEARCH_SITE.test(from) && !/^mail\./.test(from)) return visit("search", from.replace(/^www\./, ""));
+    if (from) return visit("site", from.replace(/^www\./, ""));
+    return visit("direct");
+  }
+  var sameSource = (a, b) => a.ch === b.ch && a.ad === b.ad && a.campaign === b.campaign && a.on === b.on;
+  function addVisit(known, visit) {
+    if (!known) return { first: visit };
+    if (visit.ch === "direct") return known;
+    if (known.first.ch === "direct") return { first: visit };
+    if (known.first.ch === "meta" && visit.ch === "meta_ad" && !known.last) return { first: visit };
+    if (sameSource(known.last ?? known.first, visit)) return known;
+    return sameSource(known.first, visit) ? { first: known.first } : { first: known.first, last: visit };
+  }
+  function readStored() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+      if (saved?.first?.ch && Date.now() - saved.first.at <= MAX_AGE) return saved;
+      const old = JSON.parse(localStorage.getItem(OLD_KEY) ?? "null");
+      if (old && Date.now() - old.at <= MAX_AGE) {
+        if (old.source === "Meta") return { first: { ch: "meta", at: old.at } };
+        if (old.source === "Google (SEO)") return { first: { ch: "google", at: old.at } };
+      }
+    } catch {
+    }
+    return null;
+  }
+  var current = null;
+  function captureLeadSource() {
+    if (typeof window === "undefined") return;
+    try {
+      current = addVisit(readStored(), readVisit(window.location.href, document.referrer));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
+    } catch {
+    }
+  }
+  function getSourceTrack() {
+    return current ?? readStored() ?? { first: { ch: "direct", at: Date.now() } };
+  }
+  function getLeadSource() {
+    const { ch } = getSourceTrack().first;
+    return ch === "meta" || ch === "meta_ad" ? "Meta" : ch === "google" ? "Google (SEO)" : "Other";
+  }
+
+  // ../../../tmp/lt/crm.ts
+  var CRM_WEB_DEFAULT = "https://rnzjxndyoshheijjkire.supabase.co/functions/v1/crm-web";
+  var CRM_WEB_ENV = define_import_meta_env_default.VITE_CRM_WEB_ENDPOINT ?? CRM_WEB_DEFAULT;
+  var CRM_WEB_ENDPOINT = CRM_WEB_ENV === "off" ? "" : CRM_WEB_ENV;
+  var CRM_ENABLED = CRM_WEB_ENDPOINT !== "";
+  var PENDING_KEY = "aal_pending_leads";
+  var wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function post(body, tries = 3) {
+    let lastError;
+    for (let attempt = 0; attempt < tries; attempt++) {
+      if (attempt > 0) await wait(600 * attempt);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8e3);
+      try {
+        const response = await fetch(CRM_WEB_ENDPOINT, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: controller.signal
+        });
+        if (response.ok || response.status >= 400 && response.status < 500) {
+          const data = await response.json();
+          if (!response.ok) throw Object.assign(new Error(data.error ?? `CRM said ${response.status}`), { final: true });
+          return data;
+        }
+        lastError = new Error(`CRM said ${response.status}`);
+      } catch (err) {
+        if (err.final) throw err;
+        lastError = err;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    throw lastError;
+  }
+  function readPending() {
+    try {
+      const list = JSON.parse(localStorage.getItem(PENDING_KEY) ?? "[]");
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+  function writePending(list) {
+    try {
+      if (list.length) localStorage.setItem(PENDING_KEY, JSON.stringify(list.slice(-5)));
+      else localStorage.removeItem(PENDING_KEY);
+    } catch {
+    }
+  }
+  async function sendLeadToCrm(details) {
+    if (!CRM_ENABLED) return null;
+    const lead = { ...details, track: getSourceTrack() };
+    try {
+      const reply = await post({ action: "lead", ...lead });
+      return reply.lead ?? null;
+    } catch (err) {
+      if (!err.final) writePending([...readPending(), lead]);
+      console.error("CRM lead error:", err);
+      return null;
+    }
+  }
+
+  // ../../../tmp/lt/page.ts
+  captureLeadSource();
+  var $ = (id) => document.getElementById(id);
+  $("seen").textContent = JSON.stringify(getSourceTrack());
+  $("send").addEventListener("click", async () => {
+    const n = $("name").value;
+    const id = await sendLeadToCrm({ name: n, phone: $("phone").value, email: $("email").value, address: "1 Test St, Wahroonga", serviceSuburb: "Wahroonga", hedgeHeight: "4plus", timeframe: "asap", source: "Website Quote Form", leadSource: getLeadSource() });
+    $("out").textContent = id ? "Saved: " + id : "Not saved";
+  });
+  $("reset").addEventListener("click", () => {
+    ["aal_lead_track", "aal_lead_source", "aal_pending_leads"].forEach((k) => localStorage.removeItem(k));
+    $("out").textContent = "Forgotten";
+  });
+})();
+</script></body></html>
