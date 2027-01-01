@@ -1382,12 +1382,12 @@ function repBoard(q,O){const live=q.to>=today(),L=S.team.filter(m=>m.role==='sal
   L.sort((a,b)=>b.ranked-a.ranked||(a.ranked?b.rate-a.rate||b.won-a.won||b.plans-a.plans:b.done-a.done||b.won-a.won)||a.name.localeCompare(b.name));
   L.forEach((x,i)=>{const p=L[i-1];x.pos=!x.ranked||!x.won?0:p&&p.pos&&p.rate===x.rate&&p.won===x.won&&p.plans===x.plans?p.pos:i+1});return L}
 const pct1=v=>v===null?'–':Math.round(v*100)+'%',plu=(n,w)=>n+' '+w+(n===1?'':'s');
-function repRankHtml(q,O,mine,owner){const B=repBoard(q,O),live=q.from===qtrOf(today()).from,ordL=p=>p===1?'1st':p===2?'2nd':p===3?'3rd':p+'th';
+function repRankHtml(q,O,mine,owner,self){const B=repBoard(q,O),live=q.from===qtrOf(today()).from,ordL=p=>p===1?'1st':p===2?'2nd':p===3?'3rd':p+'th';
   const lead=B.filter(x=>x.pos===1).map(x=>x.name),past=[];{let d=parse(q.from);for(let i=0;i<4;i++){const pq=qtrOf(ymd(addD(d,-1)));d=parse(pq.from);const w=repBoard(pq,O).filter(x=>x.pos===1);if(w.length)past.push({q:pq,w})}}
   const head=live?(lead.length?(lead.length>1?'Tied for the lead: ':'Leading now: ')+esc(lead.join(', ')):'No one is ranked yet this quarter'):(lead.length?(lead.length>1?'Joint winners: ':'Winner: ')+esc(lead.join(', ')):'No winner this quarter');
   const rows=B.map(x=>{const me=mine&&x.id===mine,left=REP_MIN-x.done;
     const detail=[`${plu(x.booked,'quote visit')} booked, ${x.done} done${x.coming?', '+x.coming+' coming up':''}${x.noshow?', '+plu(x.noshow,'no-show'):''}`,`${plu(x.won,'job')} won`,`${plu(x.plans,'maintenance plan')} sold${x.won?' ('+pct1(x.planRate)+' of jobs won)':''}`];
-    return `<li class="${[x.pos&&x.pos<=3?'p'+x.pos:'',me?'me':''].join(' ').trim()}"><span class="rkpos">${x.pos?ordL(x.pos):'-'}</span><span class="rkteam"><b>${esc(x.name)}${me?' <i>You</i>':''}</b>${detail.map(d=>`<small>${esc(d)}</small>`).join('')}${x.ranked?'':`<small><strong>${live?`Ranked after ${REP_MIN} visits done, ${left} to go`:`Not ranked, fewer than ${REP_MIN} visits done`}</strong></small>`}${owner?`<button type="button" class="btn g s rkopen" data-repsee="${esc(x.id)}">Open dashboard</button>`:''}</span><span class="rkpts"><b>${pct1(x.rate)}</b><small>closing rate</small></span></li>`}).join('');
+    return `<li class="${[x.pos&&x.pos<=3?'p'+x.pos:'',me?'me':''].join(' ').trim()}"><span class="rkpos">${x.pos?ordL(x.pos):'-'}</span><span class="rkteam"><b>${esc(x.name)}${me&&self?' <i>You</i>':''}</b>${detail.map(d=>`<small>${esc(d)}</small>`).join('')}${x.ranked?'':`<small><strong>${live?`Ranked after ${REP_MIN} visits done, ${left} to go`:`Not ranked, fewer than ${REP_MIN} visits done`}</strong></small>`}${owner?`<button type="button" class="btn g s rkopen" data-repsee="${esc(x.id)}">Open dashboard</button>`:''}</span><span class="rkpts"><b>${pct1(x.rate)}</b><small>closing rate</small></span></li>`}).join('');
   const none=owner?O.filter(o=>!o.rep&&o.at>=q.from&&o.at<=q.to).length:0;
   return `<div class="card perf rank reprank"><h3>Sales rep ranking: ${esc(q.label)}</h3><p>Closing rate is jobs won out of quote visits done. The highest rate wins the quarter, once a rep has done ${REP_MIN} visits. The count starts again each quarter.</p>${B.length?`<div class="rklead">${head}</div><ol class="rkl">${rows}</ol>`:'<div class="rklead">No sales reps yet. Add one under Employees with the role Sales rep.</div>'}
     ${none?`<p class="rpnone">${plu(none,'quote visit')} this quarter ${none===1?'has':'have'} no sales rep on ${none===1?'it':'them'}, so ${none===1?'it counts':'they count'} for no one.</p>`:''}
@@ -1405,10 +1405,10 @@ function rReps(){const me=SALES()?meT():null,sel=$('rp-who'),reps=LT().filter(is
   setHTML($('rp-body'),`<p class="hnote">${esc(R.label)}</p><div class="rptiles">`
     +tile('Closing rate',pct1(x.rate),x.done?`${plu(x.won,'job')} won from ${plu(x.done,'quote visit')} done`:'Shows after your first quote visit is done'.replace('your',me?'your':'their'),`<div class="bar2"><i style="width:${x.rate===null?0:Math.round(x.rate*100)}%"></i></div>`)
     +tile('Quote visits booked',x.booked+'',[x.done+' done',x.coming?x.coming+' coming up':'',x.noshow?plu(x.noshow,'no-show'):''].filter(Boolean).join(' · '))
-    +tile('Visits that went ahead',pct1(x.show),x.noshow?plu(x.noshow,'no-show'):'No no-shows')
+    +tile('Visits that went ahead',pct1(x.show),x.show===null?'No visits done yet':plu(x.noshow,'no-show'))
     +tile('Jobs won',x.won+'',x.done?pct1(x.rate)+' of visits done':'No visits done yet')
     +tile('Maintenance plans sold',x.plans+'',x.won?pct1(x.planRate)+' of jobs won':'No jobs won yet')+'</div>'
-    +repRankHtml(R.q,O,who.id)
+    +repRankHtml(R.q,O,who.id,false,!!me)
     +`<h3 class="rph">Clients behind these numbers</h3><ul class="list card">${L.length?paged('reps',L,o=>`<li><button class="rowbtn" data-rec="job:${esc(o.last.id)}"><div class="grow"><b>${esc(cName(o.cid))}<span class="tag ${RPST[o.st][1]}">${RPST[o.st][0]}</span>${o.plan?'<span class="tag t-green">Plan sold</span>':''}</b><span>${esc('Quote visit '+fdate(o.last.date)+(o.last.address?' · '+o.last.address:''))}</span></div></button></li>`,25):'<li class="empty"><div style="width:100%"><b>No quote visits in this period</b></div></li>'}</ul>`)}
 $('rp-per').addEventListener('click',e=>{const b=e.target.closest('[data-rp]');if(!b)return;rpP=b.dataset.rp;delete PG.reps;rReps()});
 $('rp-who').addEventListener('change',e=>{rpWho=e.target.value;delete PG.reps;rReps()});
