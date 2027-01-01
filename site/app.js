@@ -273,7 +273,7 @@ function srcStory(c){const k=srcOf(c),v=c?.srcInfo?.first;if(!k&&!v)return '';co
   if(v&&!same&&v.ch!=='direct')L.push('The website saw: '+esc(visitText(v)));
   if(v?.page&&v.page!=='/')L.push('First page they opened: '+esc(v.page));
   if(c.srcInfo?.last)L.push('Came back through: '+esc(visitText(c.srcInfo.last)));
-  return `<div class="ans" data-srcstory>${L.join('<br>')}</div>`}
+  return `<div class="ans" style="margin-top:8px" data-srcstory>${L.join('<br>')}</div>`}
 const srcTag=s=>s?`<span class="tag ${s==='facebook'||s==='social'?'t-blue':'t-grey'}">${esc(SRC[s]||s)}</span>`:'';
 const AL={stage:'Pipeline',email:'Email',call:'Call',sms:'Text',booking:'Job',job:'Job',quote:'Quote',invoice:'Invoice',request:'New lead',note:'Note'};
 function aRow(a){const c=cById(a.contactId);return `<li><div class="ic" aria-hidden="true">${a.type==='call'?I.call:a.type==='sms'||a.type==='email'?I.sms:a.type==='quote'||a.type==='invoice'?I.doc:I.book}</div><div class="grow"><b>${esc(AL[a.type]||'Activity')}${c?' · '+esc(c.name):''}</b><span>${esc(String(a.text).slice(0,140))}</span></div><span class="note">${esc(ago(a.ts))}</span></li>`}
