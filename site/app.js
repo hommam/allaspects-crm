@@ -107,7 +107,7 @@ function findReferrer(text){
 async function pickReferral(cid,text,where){
   const who=findReferrer(text);if(!who)return;
   const c=cById(cid);if(!c||c.refBy&&c.source==='referral')return;
-  const paid=c.source==='facebook'||c.source==='instagram';
+  const paid=['facebook','instagram','social','gads'].includes(srcOf(c));
   await put('contacts',{...c,refBy:who,...(paid?{}:{source:'referral'})});
   log('note',cid,'Referral picked up from '+where+': '+who);
 }
@@ -256,8 +256,25 @@ function cRow(c){
   const last=c.lastTouch?'Last contact '+ago(c.lastTouch):'Not contacted yet';
   return `<li><button class="rowbtn" data-oc="${esc(c.id)}"><div class="av">${esc(ini(c.name))}</div><div class="grow"><b>${esc(c.name)}${stgTag(c)}${scTag(c)}</b><span>${esc(c.address||c.phone||c.email||'No details')} · ${esc(last)}</span></div></button><div class="acts">${commBtns(c)}</div></li>`;
 }
-const SRC={facebook:'Facebook ad',instagram:'Instagram',phone:'Inbound call',referral:'Referral',website:'Website',google:'Google',flyers:'Flyers',repeat:'Returning customer',other:'Other'};
-const srcTag=s=>s?`<span class="tag ${s==='facebook'?'t-blue':'t-grey'}">${esc(SRC[s]||s)}</span>`:'';
+const SRC={facebook:'Meta ad',instagram:'Instagram',social:'Facebook or Instagram',google:'Google (SEO)',gads:'Google ad',search:'Other search engine',phone:'Inbound call',referral:'Referral',website:'Website, source unknown',flyers:'Flyers',repeat:'Returning customer',other:'Other'};
+/* where a lead came from. Website leads saved before tracking was switched on only kept the website's guess (web.leadSource), so read that for them */
+const srcOf=c=>c&&c.source==='website'&&!c.srcInfo&&!c.srcHand?({Meta:'social','Google (SEO)':'google'})[c.web?.leadSource]||'website':c?.source||'';
+const srcCol=s=>({facebook:'#1877F2',social:'#1877F2',instagram:'#1877F2',google:'#F2B600',gads:'#F2B600',search:'#F2B600',referral:'#4FB849',phone:'#F08C2E'})[s]||'#64748B';
+const SRC_CH={google:'Google search or Maps (SEO)',google_ad:'Google ad',search:'Other search engine',flyer:'Flyer',site:'Another website'};
+const CH_SRC={meta_ad:'facebook',meta:'social',google:'google',google_ad:'gads',search:'search',flyer:'flyers',site:'other',direct:'website'};
+function visitText(v){const by=[v.ad?'ad “'+v.ad+'”':'',v.campaign?'campaign “'+v.campaign+'”':''].filter(Boolean).join(', ');
+  if(v.ch==='meta_ad')return 'Meta ad'+(v.on?' on '+v.on:'')+(v.ad?', '+by:', the ad didn’t pass on its name'+(by?' ('+by+')':''));
+  if(v.ch==='meta')return (v.on||'Facebook or Instagram')+', can’t tell if it was an ad or a post'+(by?' ('+by+')':'');
+  if(v.ch==='direct')return 'Unknown, they typed the address or their browser didn’t say';
+  return (SRC_CH[v.ch]||v.ch)+(v.on?': '+v.on:'')+(by?' ('+by+')':'')}
+/* the full story for one lead, as HTML: its source, and what the website saw */
+function srcStory(c){const k=srcOf(c),v=c?.srcInfo?.first;if(!k&&!v)return '';const same=v&&CH_SRC[v.ch]===k,L=[];
+  L.push('<b>Came from:</b> '+esc(same?visitText(v):(SRC[k]||k||'Not recorded')+(k==='referral'&&c.refBy?': '+c.refBy:'')));
+  if(v&&!same&&v.ch!=='direct')L.push('The website saw: '+esc(visitText(v)));
+  if(v?.page&&v.page!=='/')L.push('First page they opened: '+esc(v.page));
+  if(c.srcInfo?.last)L.push('Came back through: '+esc(visitText(c.srcInfo.last)));
+  return `<div class="ans" data-srcstory>${L.join('<br>')}</div>`}
+const srcTag=s=>s?`<span class="tag ${s==='facebook'||s==='social'?'t-blue':'t-grey'}">${esc(SRC[s]||s)}</span>`:'';
 const AL={stage:'Pipeline',email:'Email',call:'Call',sms:'Text',booking:'Job',job:'Job',quote:'Quote',invoice:'Invoice',request:'New lead',note:'Note'};
 function aRow(a){const c=cById(a.contactId);return `<li><div class="ic" aria-hidden="true">${a.type==='call'?I.call:a.type==='sms'||a.type==='email'?I.sms:a.type==='quote'||a.type==='invoice'?I.doc:I.book}</div><div class="grow"><b>${esc(AL[a.type]||'Activity')}${c?' · '+esc(c.name):''}</b><span>${esc(String(a.text).slice(0,140))}</span></div><span class="note">${esc(ago(a.ts))}</span></li>`}
 
@@ -643,9 +660,9 @@ const txtFill=(t,c)=>t.replace(/\(name\)/g,first(c)).replace(/\(me\)/g,meT()?fir
 function callCard(kind,id){const b=kind==='lead'?null:S.bookings.find(x=>x.id===id),c=cById(kind==='lead'?id:b?.contactId);if(!c)return;
   const tries=(callsOf().get(c.id)||[]).length;cc={kind,cid:c.id,bid:b?.id||null};
   $('cc-name').textContent=c.name;$('cc-meta').textContent=[[c.phone,c.email].filter(Boolean).join(' · '),c.address,needOf(c)].filter(Boolean).join('\n');
-  $('cc-tags').innerHTML=scTag(c)+(c.source?ptag(SRC[c.source]||c.source,'#64748B'):'')+(kind==='lead'?ptag(STG[stageOf(c)]?.[1]||'','#1f3326')+(stageOf(c)==='new'?ptag('Day '+leadAge(c),'#64748B'):''):ptag((b.selfBooked?'Booked online: ':'Quote: ')+whenV(b),'#F08C2E'))+dndTag(c);
+  $('cc-tags').innerHTML=scTag(c)+(srcOf(c)?ptag(SRC[srcOf(c)]||srcOf(c),srcCol(srcOf(c))):'')+(kind==='lead'?ptag(STG[stageOf(c)]?.[1]||'','#1f3326')+(stageOf(c)==='new'?ptag('Day '+leadAge(c),'#64748B'):''):ptag((b.selfBooked?'Booked online: ':'Quote: ')+whenV(b),'#F08C2E'))+dndTag(c);
   $('cc-col').innerHTML='Colour: '+['green','yellow','red'].map(k=>`<button type="button" class="${k}" data-ccol="${k}" aria-pressed="${c.score===k}">${COLN[k]}</button>`).join('');
-  $('cc-todo').innerHTML='<h4>What to do with this lead</h4>'+leadTodo(c,b,kind).map(x=>`<p>${x}</p>`).join('')+(lqText(c)?`<div class="ans"><b>Their answers:</b> ${esc(lqText(c))}</div>`:'')+(c.photos?.length?`<div class="vph">${c.photos.map(ph=>`<a href="/_blob/${encodeURIComponent(ph.id)}" target="_blank" rel="noopener"><img src="/_blob/${encodeURIComponent(ph.id)}" alt="Photo of the hedge" loading="lazy"></a>`).join('')}</div>`:'');
+  $('cc-todo').innerHTML='<h4>What to do with this lead</h4>'+leadTodo(c,b,kind).map(x=>`<p>${x}</p>`).join('')+(lqText(c)?`<div class="ans"><b>Their answers:</b> ${esc(lqText(c))}</div>`:'')+srcStory(c)+(c.photos?.length?`<div class="vph">${c.photos.map(ph=>`<a href="/_blob/${encodeURIComponent(ph.id)}" target="_blank" rel="noopener"><img src="/_blob/${encodeURIComponent(ph.id)}" alt="Photo of the hedge" loading="lazy"></a>`).join('')}</div>`:'');
   const tel=$('cc-tel');if(c.phone){tel.href='tel:'+c.phone.replace(/[^\d+]/g,'');tel.textContent='Call '+c.phone;tel.hidden=false}else tel.hidden=true;$('cc-textbtn').hidden=!c.phone;
   const sk=kind==='lead'?(tries?'c3':'c1'):'c2';$('cc-stype').textContent=SCR.find(x=>x[0]===sk)[1];if(ccSk!==sk||ccFor!==c.id){ccSt=0}ccSk=sk;ccFor=c.id;ccScript();ccHelp();$('cc-scriptw').open=true;
   const RES=kind==='lead'?[['booked','Booked a quote','go'],['na','No answer'],['vm','Left voicemail'],['cb','Call back later'],['ni','Not interested'],['nf','Under 3 m / wrong job'],['out','Out of area'],['hd','Harry to decide'],['wrong','Wrong number'],['stop','Do not contact','bad']]
@@ -776,7 +793,7 @@ function hCalc(f,t){const inD=k=>!!k&&k>=f&&k<=t,inT=ts=>!!ts&&inD(sydDate(ts)),
   const paidBy=new Map();for(const i of S.invoices)if(i.status==='paid')paidBy.set(i.contactId,(paidBy.get(i.contactId)||0)+exGst(i));
   const ltvRev=avg([...paidBy.values()]);const gpBy=new Map();let gpAll=true;for(const j of doneAll){const g=gpOf(j);if(g===null){gpAll=false;break}gpBy.set(j.contactId,(gpBy.get(j.contactId)||0)+g)}const ltvGp=gpAll&&gpBy.size?avg([...gpBy.values()]):null;
   const t0=today(),y1=addDays(t0,365),plansA=S.plans.filter(p=>p.active!==false&&C.has(p.contactId)),mrr=plansA.reduce((a,p)=>a+(+p.price||0)*S.bookings.filter(b=>b.planId===p.id&&activeJ(b)&&b.date>=t0&&b.date<=y1).length/12,0);
-  const bySrc={},byCol={green:0,yellow:0,red:0,none:0};for(const c of leads){const k=c.source||'unknown';bySrc[k]=(bySrc[k]||0)+1;byCol[c.score||'none']=(byCol[c.score||'none']||0)+1}
+  const bySrc={},byCol={green:0,yellow:0,red:0,none:0};const byAd={};for(const c of leads){const k=srcOf(c)||'unknown';if(k==='facebook'&&c.srcInfo){const n=c.srcInfo.first.ad||'';const a=byAd[n]=byAd[n]||{n:0,g:0,w:0};a.n++;if(c.score==='green')a.g++;if(firstJob.has(c.id))a.w++}bySrc[k]=(bySrc[k]||0)+1;byCol[c.score||'none']=(byCol[c.score||'none']||0)+1}
   const visitsOf=new Set(S.bookings.filter(b=>b.visit).map(b=>b.contactId)),booked=leads.filter(c=>visitsOf.has(c.id)).length;
   const vs=S.bookings.filter(b=>b.visit&&inD(b.date)),shown=vs.filter(b=>b.status==='done').length,nosh=vs.filter(b=>b.status==='noshow').length;
   const qs=S.quotes.filter(q=>q.status&&q.status!=='draft'&&inT(q.sentAt||q.created)&&C.has(q.contactId)),wonQ=q=>q.status==='approved'||q.status==='converted'||jobs.some(j=>j.contactId===q.contactId&&(j.created||0)>=(q.sentAt||q.created||0));
@@ -791,7 +808,7 @@ function hCalc(f,t){const inD=k=>!!k&&k>=f&&k<=t,inT=ts=>!!ts&&inD(sydDate(ts)),
   const qa=doneJ.filter(j=>+j.estimate?.result?.totalTime>0&&hrsOf(j)>0),qH=qa.reduce((a,j)=>a+ +j.estimate.result.totalTime,0),aH=qa.reduce((a,j)=>a+hrsOf(j),0);
   const sp=leadSpeed(f,t),calls=S.acts.filter(a=>a.type==='call'&&a.res&&inT(a.ts)),reached=calls.filter(a=>REACHED.includes(a.res)).length,vaBooked=calls.filter(a=>a.res==='booked').length+S.bookings.filter(b=>b.selfBooked&&inT(b.created)).length;
   let tsN=0,tsOk=0;for(let w=empWkStart(parse(f));ymd(w)<=t;w=addD(w,7)){const fri=ymd(addD(w,4));if(!inD(fri)||fri>=t0)continue;const due=sydTs(fri,'23:59');for(const m of LT()){tsN++;const sb=subOf(m.id,ymd(w));if(sb&&(sb.submittedAt||0)<=due)tsOk++}}
-  return {days,leads:leads.length,won:won.length,spend,cac,gp30:avg(gp30),gp30n:gp30.length,ltvRev,ltvGp,plans:plansA.length,mrr,bySrc,byCol,spendOf,
+  return {days,leads:leads.length,won:won.length,spend,cac,gp30:avg(gp30),gp30n:gp30.length,ltvRev,ltvGp,plans:plansA.length,mrr,bySrc,byAd,byCol,spendOf,
     bookRate:div(booked,leads.length),showRate:div(shown,shown+nosh),shown,nosh,closeRate:div(qs.filter(wonQ).length,qs.length),qn:qs.length,closeBy,avgQuote:avg(qs.map(totalOf)),avgJob:avg(doneJ.map(jobVal)),
     planPct:div(wonPlan.length,won.length),planNames,waiting:waiting.length,old:old.length,waitVal:waiting.reduce((a,q)=>a+totalOf(q),0),rev:revIn(f,t),gpAvg:avg(gpKnown),gpMiss:gps.length-gpKnown.length,jobsDone:doneJ.length,
     perCrewDay:div(revJobs,crewDays),crewDays,cancels:S.plans.filter(p=>p.active===false&&inT(p.cancelledAt)).length,rebPct:div(rebY,reb.length),rebN:reb.length,back:back.size,
@@ -811,7 +828,8 @@ function rHealth(){if(TECH)return;const [f,t]=hRange(hP),[pf,pt]=hRange(hP,true)
   const SL={...SRC,unknown:'Source not recorded'},srcRows=Object.entries(H.bySrc).sort((a,b)=>b[1]-a[1]).map(([k,n])=>{const sp=H.spendOf(k);return `<tr><td>${esc(SL[k]||k)}</td><td class="r">${n}</td><td class="r">${sp?m0(Math.round(sp)):'–'}</td><td class="r">${sp&&n?m0(Math.round(sp/n)):'–'}</td></tr>`}).join('');
   h+=sec('Leads and sales',row('New leads',H.leads+'',dl(H.leads,P.leads))
     +(srcRows?`<table class="htbl"><thead><tr><th>Source</th><th class="r">Leads</th><th class="r">Ad spend</th><th class="r">Cost per lead</th></tr></thead><tbody>${srcRows}</tbody></table>`:'')
-    +miss('Cost per lead by individual ad. Leads record their source, not which ad they came from, so this shows by source until Facebook is connected.')
+    +(Object.keys(H.byAd).length?`<table class="htbl"><thead><tr><th>Meta ad</th><th class="r">Leads</th><th class="r">Green</th><th class="r">Became clients</th></tr></thead><tbody>${Object.entries(H.byAd).sort((a,b)=>b[1].n-a[1].n).map(([k,a])=>`<tr><td>${esc(k||'Ad name not passed on')}</td><td class="r">${a.n}</td><td class="r">${a.g}</td><td class="r">${a.w}</td></tr>`).join('')}</tbody></table>`:'')
+    +miss('Cost per lead by individual ad. The leads above show which Meta ad they came from, but what each ad cost stays in Meta Ads Manager until Facebook is connected.')
     +row('Leads by colour',`Green ${H.byCol.green} · Yellow ${H.byCol.yellow} · Red ${H.byCol.red} · None ${H.byCol.none}`)
     +row('Booking rate',pc(H.bookRate),'Leads that booked a quote visit · '+dl(H.bookRate,P.bookRate,'pc'))
     +row('Show rate',pc(H.showRate),`${H.shown} quote visits went ahead, ${H.nosh} no-shows · `+dl(H.showRate,P.showRate,'pc'))
@@ -845,9 +863,9 @@ function rHealth(){if(TECH)return;const [f,t]=hRange(hP),[pf,pt]=hRange(hP,true)
   setHTML($('h-body'),h);
   if(!$('h-in').dataset.filled||$('h-in').dataset.filled!==hKey()){hFill()}}
 const hKey=()=>JSON.stringify([S.settings.revTarget,S.settings.gRating,S.settings.adSpend,PRIV().rates,LT().map(m=>m.id)]);
-const AD_SRC=['facebook','instagram','google','flyers','other'];
+const AD_SRC=['facebook','instagram','google','gads','flyers','other'];
 function hFill(){if(document.activeElement&&document.activeElement.closest('#h-in'))return;$('h-in').dataset.filled=hKey();$('h-target').value=S.settings.revTarget||'';$('h-rating').value=S.settings.gRating||'';if(!$('h-mon').value)$('h-mon').value=today().slice(0,7);
-  const A=(S.settings.adSpend||{})[$('h-mon').value]||{};$('h-spend').innerHTML=AD_SRC.map(k=>`<div><label for="h-sp-${k}">${esc(SRC[k]||k)}</label><input id="h-sp-${k}" data-sp="${k}" type="number" min="0" step="1" inputmode="numeric" value="${esc(A[k]??'')}"></div>`).join('');
+  const A=(S.settings.adSpend||{})[$('h-mon').value]||{};$('h-spend').innerHTML=AD_SRC.filter(k=>k!=='instagram'||Object.values(S.settings.adSpend||{}).some(m=>+m?.instagram>0)).map(k=>`<div><label for="h-sp-${k}">${esc(SRC[k]||k)}</label><input id="h-sp-${k}" data-sp="${k}" type="number" min="0" step="1" inputmode="numeric" value="${esc(A[k]??'')}"></div>`).join('');
   $('h-rates').innerHTML=LT().filter(m=>m.role!=='va').map(m=>`<div><label for="h-rt-${esc(m.id)}">${esc(m.name)}</label><input id="h-rt-${esc(m.id)}" data-rt="${esc(m.id)}" type="number" min="0" step="any" inputmode="decimal" value="${esc((PRIV().rates||{})[m.id]??'')}"></div>`).join('')||'<p class="note" style="color:#17241a">Add employees first.</p>'}
 $('h-mon').addEventListener('change',()=>{const A=(S.settings.adSpend||{})[$('h-mon').value]||{};$('h-spend').querySelectorAll('[data-sp]').forEach(i=>{i.value=A[i.dataset.sp]??''})});
 $('h-save').addEventListener('click',async()=>{if(TECH)return;const mk=$('h-mon').value||today().slice(0,7),sp={};$('h-spend').querySelectorAll('[data-sp]').forEach(i=>{if(+i.value>0)sp[i.dataset.sp]=+i.value});
@@ -1049,7 +1067,7 @@ function cardInfo(c,st){
   const onPlan=S.plans.some(p=>p.contactId===id&&p.active!==false);
   const when=j=>j.date?fdate(j.date)+(j.time?' · '+t12(j.time):''):'Not scheduled';
   const techTags=j=>jobUnits(j).map(t=>ptag(t.name,t.color)).join('');
-  if(st==='new'){const src=c.source,rb=c.refBy;sub=need||c.notes||'';tags=`<button type="button" class="ptgb" data-src="${esc(id)}" title="Change source" aria-label="Change lead source">`+(src?ptag(SRC[src]+(src==='referral'&&rb?' · '+rb:''),src==='facebook'?'#1877F2':src==='referral'?'#4FB849':src==='phone'?'#F08C2E':'#64748B'):ptag('Source unknown','#9CA3AF'))+'</button>'+(rb&&src!=='referral'?ptag('Referred by '+rb,'#4FB849'):'');{const va=LT().find(t=>t.role==='va');if(va)tags+=ptag(va.name,/^#[0-9a-f]{6}$/i.test(va.color||'')?va.color:'#5a6788')}next=['visit','Book quote visit']}
+  if(st==='new'){const src=srcOf(c),rb=c.refBy;sub=need||c.notes||'';tags=`<button type="button" class="ptgb" data-src="${esc(id)}" title="Change source" aria-label="Change lead source">`+(src?ptag(SRC[src]+(src==='referral'&&rb?' · '+rb:''),srcCol(src)):ptag('Source unknown','#9CA3AF'))+'</button>'+(rb&&src!=='referral'?ptag('Referred by '+rb,'#4FB849'):'');{const va=LT().find(t=>t.role==='va');if(va)tags+=ptag(va.name,/^#[0-9a-f]{6}$/i.test(va.color||'')?va.color:'#5a6788')}next=['visit','Book quote visit']}
   else if(st==='qbooked'){const v=sortJ(S.bookings.filter(b=>b.contactId===id&&b.visit&&activeJ(b)&&b.status!=='done'))[0]||latest('bookings',id,b=>b.visit);sub=need||c.address||'';if(v){tags=ptag(when(v),'#F08C2E')+techTags(v)}next=['quote','Create quote']}
   else if(st==='quoted'){const q=pipeQuote(id);if(q){sub=(q.title||'Quote')+' · '+ref('quotes',q)+(q.status==='approved'?' · approved':'');val=totalOf(q);tags=diffTag(q)}next=['book','Book job']}
   else if(st==='jbooked'){const j=nextVisit(id)||latest('bookings',id,b=>!b.visit&&activeJ(b)&&b.status!=='done');if(j){sub=j.service||'Job';val=jobVal(j)||null;tags=ptag(when(j),'#6366F1')+techTags(j)+(j.planId||onPlan?ptag('Maintenance plan','#4FB849'):'')+diffTag(j)}else if(onPlan)tags=ptag('Maintenance plan','#4FB849');next=['job','View job']}
@@ -1096,7 +1114,7 @@ function rPipeline(){
       <div class="pa">${n.val?`<b class="pv">${money(n.val).replace(/\.00$/,'')}</b>`:''}${n.next?`<button type="button" class="btn ${k==='paid'||k==='nurture'?'g':'p'}" data-pn="${esc(c.id)}" data-step="${n.next[0]}">${esc(n.next[1])}</button>`:''}<select data-mv="${esc(c.id)}" aria-label="Move ${esc(c.name)} to another stage"><option value="" selected disabled hidden>Move</option></select></div>${c.dnd?`<div class="ptags">${dndTag(c)}</div>`:''}${pdfBtns(c)}</div>`}).join('');
     const tot=by[k].reduce((s,c)=>s+(info[c.id]?.val||0),0);
     let extra='';if(k==='outside'&&by[k].length){const ar={};by[k].forEach(c=>{const a=suburbOf(c.address)||'Unknown';ar[a]=(ar[a]||0)+1});extra=`<div class="areas">${Object.entries(ar).sort((a,b)=>b[1]-a[1]).map(([a,n])=>`<span>${esc(a)} <b>${n}</b></span>`).join('')}</div>`}
-    if(k==='new'&&by[k].length){const sr={};by[k].forEach(c=>{const s=SRC[c.source]||'Unknown';sr[s]=(sr[s]||0)+1});extra=`<div class="areas">${Object.entries(sr).sort((a,b)=>b[1]-a[1]).map(([a,n])=>`<span>${esc(a)} <b>${n}</b></span>`).join('')}</div>`}
+    if(k==='new'&&by[k].length){const sr={};by[k].forEach(c=>{const s=SRC[srcOf(c)]||'Unknown';sr[s]=(sr[s]||0)+1});extra=`<div class="areas">${Object.entries(sr).sort((a,b)=>b[1]-a[1]).map(([a,n])=>`<span>${esc(a)} <b>${n}</b></span>`).join('')}</div>`}
     const money0=v=>money(v).replace(/\.00$/,'');
     return `<div class="pcol" id="col-${k}" data-col="${k}" style="--sc:${col}"><header><i></i><b>${esc(l)}</b><span>${by[k].length}</span></header>${['quoted','jbooked','jdone','invoiced','paid'].includes(k)?`<div class="ptot">${money0(tot)}<small>total value</small></div>`:''}${extra}<div class="cards">${cards||'<div class="none">No one here</div>'}${more}</div></div>`}).join(''));
   }finally{PIX=null}
@@ -1491,13 +1509,14 @@ function needClient(sel,kind,pre){if(sel.value!=='__new')return false;sel.closes
 let editC=null;
 function contactForm(c,pre){
   editC=c||null;$('fc-title').textContent=c?'Edit contact':pre?.lead?'New lead':'New contact';
-  $('c-name').value=c?.name||'';$('c-status').value=c?.status||'lead';$('c-phone').value=c?.phone||'';$('c-email').value=c?.email||'';$('c-addr').value=c?.address||'';$('c-source').value=c?.source||'';$('c-ref').value=c?.refBy||'';$('c-refw').hidden=$('c-source').value!=='referral';$('c-mkt').checked=!!c?.marketing;$('c-unsub').checked=!!c?.unsub;$('c-notes').value=c?.notes||'';$('c-need').value=c?.need||'';$('c-qh').value=qhNorm(c?.lq?.height);$('c-qt').value=c?.lq?.time||'';$('c-qj').value=c?.lq?.job||'';$('c-qm').value=c?.lq?.home||'';$('c-col').value=c?.scoreBy==='manual'?colOf(c):'';
+  $('c-name').value=c?.name||'';$('c-status').value=c?.status||'lead';$('c-phone').value=c?.phone||'';$('c-email').value=c?.email||'';$('c-addr').value=c?.address||'';{const k=srcOf(c),sel=$('c-source');sel.querySelector('[data-old]')?.remove();if(k&&![...sel.options].some(o=>o.value===k))sel.insertAdjacentHTML('beforeend',`<option value="${esc(k)}" data-old>${esc(SRC[k]||k)}</option>`);sel.value=k}$('c-ref').value=c?.refBy||'';$('c-refw').hidden=$('c-source').value!=='referral';$('c-mkt').checked=!!c?.marketing;$('c-unsub').checked=!!c?.unsub;$('c-notes').value=c?.notes||'';$('c-need').value=c?.need||'';$('c-qh').value=qhNorm(c?.lq?.height);$('c-qt').value=c?.lq?.time||'';$('c-qj').value=c?.lq?.job||'';$('c-qm').value=c?.lq?.home||'';$('c-col').value=c?.scoreBy==='manual'?colOf(c):'';
   $('c-del').hidden=!c;dupCheck();open('d-contact');setTimeout(()=>$('c-name').focus(),50);
 }
 $('f-contact').addEventListener('submit',async e=>{
   e.preventDefault();const name=$('c-name').value.trim();if(!name)return;
   const o={...(editC||{created:Date.now()}),name,status:$('c-status').value,phone:$('c-phone').value.trim(),email:$('c-email').value.trim(),address:$('c-addr').value.trim(),source:$('c-source').value,refBy:$('c-source').value==='referral'?$('c-ref').value.trim():'',marketing:$('c-mkt').checked,unsub:$('c-unsub').checked,notes:$('c-notes').value.trim(),need:$('c-need').value.trim()};
   {const lq={...(editC?.lq||{}),height:$('c-qh').value||(editC?.lq?.height==='unsure'?'unsure':''),time:$('c-qt').value,job:$('c-qj').value,home:$('c-qm').value};lq.suburb=o.address&&outsideArea(o.address)?'other':(suburbOf(o.address)||(lq.suburb==='other'?'':lq.suburb)||'');if(lq.height||lq.time||lq.job||lq.home||lq.suburb==='other')o.lq=lq;if(!editC&&!$('c-col').value&&lq.suburb==='other'&&!lqScore(o.lq,o.address))o.score='yellow';const man=$('c-col').value,auto=lqScore(o.lq,o.address);if(man){o.score=man;o.scoreBy='manual'}else if(auto){o.score=auto;delete o.scoreBy;if(!editC&&auto==='red'){o.stage='outside';o.stageAt=Date.now();o.dnd=true;o.dndAuto=true}}}
+  if(editC){if(o.source===srcOf(editC)&&!editC.srcInfo)o.source=editC.source||o.source;else if(o.source!==srcOf(editC))o.srcHand=true}
   $('d-contact').close();const id=await put('contacts',o);
   if(!o.phone&&!o.email)alertBar(`${name} was saved with no mobile or email, so texts and emails can’t reach them.`);
   if(!editC){log('request',id,'New lead'+(o.source?' ('+SRC[o.source]+')':''));$('f-contact').reset();if(afterContact){const{kind,pre}=afterContact;afterContact=null;FORMS[kind](null,{...(pre||{}),contactId:id})}}
@@ -1517,7 +1536,7 @@ let editR=null;
 function requestForm(r,pre){
   editR=r||null;$('fr-title').textContent=r?'Edit request':'New request';
   clientSelect($('r-contact'),r?.contactId||pre?.contactId||'');
-  $('r-details').value=r?.details||'';$('r-source').value=r?.source||pre?.source||cById(r?.contactId||pre?.contactId)?.source||'';$('r-pref').value=r?.pref||'';$('r-ref').value=r?.refBy||cById(r?.contactId||pre?.contactId)?.refBy||'';$('r-refw').hidden=$('r-source').value!=='referral';$('r-status').value=r?.status||'new';
+  $('r-details').value=r?.details||'';$('r-source').value=r?.source||pre?.source||srcOf(cById(r?.contactId||pre?.contactId))||'';if(r?.source&&!$('r-source').value){$('r-source').insertAdjacentHTML('beforeend',`<option value="${esc(r.source)}">${esc(SRC[r.source]||r.source)}</option>`);$('r-source').value=r.source}$('r-pref').value=r?.pref||'';$('r-ref').value=r?.refBy||cById(r?.contactId||pre?.contactId)?.refBy||'';$('r-refw').hidden=$('r-source').value!=='referral';$('r-status').value=r?.status||'new';
   $('r-del').hidden=!r;open('d-request');
 }
 $('r-contact').addEventListener('change',e=>needClient(e.target,'request',{details:$('r-details').value}));
@@ -1988,10 +2007,10 @@ function fillView(id){
   const c=cById(id);if(!c){$('d-view').close();return}
   $('v-av').textContent=ini(c.name);$('v-name').textContent=c.name;
   setHTML($('v-unk'),c.unknownCaller&&(!TECH||VA())?`<div class="unkbox"><b>This number wasn’t in the CRM.</b> It was added because they ${c.via==='text'?'texted':'called'} the business number${c.via==='text'?'':' and nobody answered'}.<div class="acts"><button type="button" class="btn p s" data-unk="keep">Keep as a lead</button><button type="button" class="btn g s" data-unk="dnd">Do not disturb</button><button type="button" class="btn g s" data-unk="spam" style="color:#8a1c13;border-color:#b3261e">Spam: block and delete</button></div></div>`:'');
-  $('v-meta').textContent=[ST.contact[c.status]?.[0],SRC[c.source],c.unsub?'Unsubscribed':c.marketing?'OK to market':''].filter(Boolean).join(' · ');
+  $('v-meta').textContent=[ST.contact[c.status]?.[0],SRC[srcOf(c)],c.unsub?'Unsubscribed':c.marketing?'OK to market':''].filter(Boolean).join(' · ');
   $('v-dnd').checked=!!c.dnd;$('v-col').value=colOf(c);$('v-hd').checked=!!c.hd;
   $('v-hdbox').hidden=!c.hd||TECH;$('v-hdbox').innerHTML=c.hd?`<b>Waiting on your decision.</b> ${esc(c.notes||'')}<div class="acts"><button type="button" class="btn p s" data-hdyes>We’ll do it: VA to call back</button><button type="button" class="btn g s" data-hdno>Not for us: outside area</button></div>`:'';
-  $('v-lead').innerHTML=(lqText(c)?`<div class="ans"><b>Qualifying answers:</b> ${esc(lqText(c))}</div>`:'')+(c.photos?.length?`<div class="vph">${c.photos.map(ph=>`<a href="/_blob/${encodeURIComponent(ph.id)}" target="_blank" rel="noopener"><img src="/_blob/${encodeURIComponent(ph.id)}" alt="Photo of the hedge" loading="lazy"></a>`).join('')}</div>`:'');
+  $('v-lead').innerHTML=(lqText(c)?`<div class="ans"><b>Qualifying answers:</b> ${esc(lqText(c))}</div>`:'')+srcStory(c)+(c.photos?.length?`<div class="vph">${c.photos.map(ph=>`<a href="/_blob/${encodeURIComponent(ph.id)}" target="_blank" rel="noopener"><img src="/_blob/${encodeURIComponent(ph.id)}" alt="Photo of the hedge" loading="lazy"></a>`).join('')}</div>`:'');
   $('v-stage').innerHTML=STAGES.map(x=>`<option value="${x[0]}"${x[0]===stageOf(c)?' selected':''}>${esc(x[1])}</option>`).join('');
   $('v-phone').innerHTML=c.phone?`<button type="button" class="link" data-call="${esc(c.id)}">${esc(c.phone)}</button>`:'No phone number';
   $('v-email').innerHTML=c.email?`<button type="button" class="link" data-conv="${esc(c.id)}" data-chan="email">${esc(c.email)}</button>`:'';
