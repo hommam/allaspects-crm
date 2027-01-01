@@ -158,6 +158,7 @@ h3{font-size:15px;margin:0 0 8px;color:var(--mute);font-weight:600}
   <a class="x" href="#calls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>Workflow</a>
   <a href="#schedule"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>Schedule</a>
   <a class="tonly" href="#timesheet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>Timesheet</a>
+  <a class="sonly" href="#reps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Dashboard</a>
   <a class="sonly" href="#quotes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Quotes</a>
   <a class="tonly" href="#jobs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg>Jobs</a>
   <a class="tonly ronly" href="#ranking"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M10 17h4"/></svg>Ranking</a>
@@ -465,6 +466,12 @@ main .rev h3{color:#fff!important}
 <section id="v-ranking" hidden>
   <div class="bar"><h2>Ranking</h2></div>
   <div id="rk-body"></div>
+</section>
+<section id="v-reps" hidden>
+  <a class="btn g s tsback" href="#employees">‹ Employees</a>
+  <div class="bar"><h2>Dashboard</h2><select id="rp-who" aria-label="Sales rep" hidden></select></div>
+  <div class="seg hseg" id="rp-per"><button type="button" data-rp="month">This month</button><button type="button" data-rp="quarter">This quarter</button><button type="button" data-rp="last">Last quarter</button></div>
+  <div id="rp-body"></div>
 </section>
 <section id="v-timesheet" hidden>
   <style>body.tech .tsback{display:none!important}.tsback{margin-bottom:10px}</style>
@@ -1407,6 +1414,9 @@ body.tech #biz{pointer-events:none}
 .rkpts{text-align:right}.rkpts b{display:block;font-size:24px;color:#17241a;line-height:1.1}.rkpts small{display:block;font-size:11.5px;color:#3a463d;line-height:1.2}
 .rklead{font-weight:800;font-size:15px;color:#17241a;margin:4px 0 2px}.rkpast{margin-top:10px;padding-top:10px;border-top:1px dashed #8a9488;color:#17241a;font-size:14px}.rkpast>b{display:block;margin-bottom:4px;color:#17241a}.rkpast span{display:block;color:#17241a;padding:2px 0}
 body.tech.sales #tabs a.ronly,body.tech.va #tabs a.ronly{display:none!important}
+.rptiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}.rptiles .kpi{cursor:default}.rptiles .kpi:first-child{grid-column:1/-1}html body .rptiles .kpi b,html body .rptiles .kpi:first-child b{color:#17241a!important}html body .rptiles .kpi small,html body .rptiles .kpi:first-child small,html body .rptiles .kpi span{color:#3a463d!important}html body .rptiles .kpi span{font-size:13px}
+#v-reps .hnote{margin:8px 0 10px;color:#3a463d;font-weight:600}#rp-who{width:auto;max-width:60%;min-height:44px;padding:8px 12px;font:inherit;font-weight:600;color:#17241a;background:#fff;border:1.5px solid #b9c6b3;border-radius:10px}#rp-per{display:flex;width:100%;max-width:480px}#rp-per button{white-space:nowrap;min-width:0;padding-left:6px;padding-right:6px}.rph{margin:18px 0 8px;color:#17241a;font-size:18px}#v-reps .list .rowbtn b{color:#17241a}#v-reps .list .rowbtn span:not(.tag){color:#3a463d}.reprank .rkteam strong{color:#17241a}.rkopen{margin-top:8px;color:#17241a}.perf>p.rpnone{margin:10px 0 0;color:#17241a}
+@media(max-width:700px){.rptiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.rkl li{grid-template-columns:40px minmax(0,1fr) 70px;padding:10px 8px}}
 
 .mlbox label{display:block;font-weight:700;font-size:14px;margin:10px 0 5px;color:#17241a}.mlbox input,.mlbox select{display:block;width:100%;box-sizing:border-box;font:inherit;color:#17241a;background:#fff;border:1.5px solid #b9c6b3;border-radius:12px;padding:10px 12px;min-height:46px;color-scheme:light}

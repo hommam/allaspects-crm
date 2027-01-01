@@ -816,7 +816,7 @@ function rHealth(){if(TECH)return;const [f,t]=hRange(hP),[pf,pt]=hRange(hP,true)
     +row('Booking rate',pc(H.bookRate),'Leads that booked a quote visit · '+dl(H.bookRate,P.bookRate,'pc'))
     +row('Show rate',pc(H.showRate),`${H.shown} quote visits went ahead, ${H.nosh} no-shows · `+dl(H.showRate,P.showRate,'pc'))
     +row('Close rate',pc(H.closeRate),`${H.qn} quote${H.qn===1?'':'s'} sent · `+dl(H.closeRate,P.closeRate,'pc'))
-    +Object.entries(H.closeBy).map(([n,x])=>row('   '+n,pc(x.n?x.w/x.n:null),`${x.w} won of ${x.n}`)).join('')
+    +Object.entries(H.closeBy).map(([n,x])=>row('   '+n,pc(x.n?x.w/x.n:null),`${x.w} won of ${x.n} quotes sent`)).join('')
     +row('Average quote value',mo(H.avgQuote),dl(H.avgQuote,P.avgQuote))+row('Average job value',mo(H.avgJob),dl(H.avgJob,P.avgJob))
     +row('New clients choosing a maintenance plan',pc(H.planPct),Object.keys(H.planNames).length?Object.entries(H.planNames).map(([n,c])=>n+' '+c).join(' · '):`${H.won} new client${H.won===1?'':'s'} in this period`)
     +row('Quotes awaiting a decision (now)',H.waiting+'',`${mo(H.waitVal)} in total · ${H.old} older than 7 days`));
@@ -1019,7 +1019,7 @@ function rSettings(){techWho();srvStatus();mailBox();xeroBox();phoneBox();
   $('conn-list').innerHTML=CONNS.map(([k,t,d])=>`<li><div class="grow"><b>${t}${S.settings.conn?.[k]?'<span class="tag t-green">Connected</span>':'<span class="tag t-grey">Not connected</span>'}</b><span>${d}</span></div></li>`).join('')+'<li><span class="note" style="margin:0">These switch on once your server is set up. Until then, texts and emails go from whichever phone or email app you use.</span></li>';
   $('tpl-list').innerHTML=tpls().map(t=>`<li><button class="rowbtn" data-tpl="${esc(t.id)}"><div class="grow"><b>${esc(t.name)}</b><span>${esc(t.body)}</span></div></button></li>`).join('');
 }
-const VIEWS={ranking:rRanking,health:rHealth,calls:rCalls,timesheet:rTimesheet,employees:rEmployees,pipeline:rPipeline,plans:()=>{rPlans();if(!TECH)rJobs()},home:rHome,inbox:rInbox,schedule:rSchedule,quotes:()=>{rQuotes();if(!TECH)rInvoices()},jobs:()=>{rJobs();if(!TECH)rPlans()},invoices:()=>{rInvoices();if(!TECH)rQuotes()},clients:rClients,marketing:rMarketing,settings:rSettings};
+const VIEWS={reps:rReps,ranking:rRanking,health:rHealth,calls:rCalls,timesheet:rTimesheet,employees:rEmployees,pipeline:rPipeline,plans:()=>{rPlans();if(!TECH)rJobs()},home:rHome,inbox:rInbox,schedule:rSchedule,quotes:()=>{rQuotes();if(!TECH)rInvoices()},jobs:()=>{rJobs();if(!TECH)rPlans()},invoices:()=>{rInvoices();if(!TECH)rQuotes()},clients:rClients,marketing:rMarketing,settings:rSettings};
 let rsT=0;let pressAt=0,upAt=0,mvAt=0;
 addEventListener('pointerdown',()=>{pressAt=Date.now();upAt=0},true);['pointerup','pointercancel'].forEach(t=>addEventListener(t,()=>{pressAt=0;upAt=Date.now()},true));addEventListener('click',()=>{upAt=0},true);
 addEventListener('focusin',e=>{if(e.target&&e.target.matches&&e.target.matches('select[data-mv]'))mvAt=Date.now()},true);addEventListener('change',()=>{mvAt=0},true);
@@ -1348,7 +1348,7 @@ function rPerf(f,t){const el=$('emp-perf');if(!el)return;const tn=teamNames(),re
   el.innerHTML=tn.length?`<div class="card perf"><h3>Team performance</h3><p>Hours each team submitted against the hours their jobs were given, including travel and breaks. Red is more than 10% over, orange is over by up to 10%, gold is on time or under.</p>${rows}
     <div class="pfrev" style="border-top:0">Review bonuses this week: ${money(pot).replace(/\.00$/,'')} (${five.length} five-star review${five.length===1?'':'s'} at $${REV_BONUS} each${unc?`, ${unc} not credited to a team`:''})</div>
     ${revs.length?`<ul class="pfrevs">${revs.map(r=>`<li><span><b>${'★'.repeat(Math.max(1,Math.min(5,+r.stars||0)))} ${esc(r.name||'Google review')}</b> · ${esc(fdate(r.date))}${r.src==='google'?' · from Google':''}<small style="color:#3a463d">${esc(String(r.text||'').slice(0,400))||'(stars only, no words)'}</small><label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13.5px;color:#17241a;font-weight:600">Team<select data-rvteam="${esc(r.id)}" aria-label="Team credited for this review" style="flex:1;min-width:0;max-width:220px;padding:6px 8px;color:#17241a;background:#fff;border:1px solid ${+r.stars===5&&!tn.includes(r.team)?'#b3261e':'#b9c6b3'};border-radius:8px"><option value="">No team${+r.stars===5&&!tn.includes(r.team)?' – pick one':''}</option>${tn.map(n=>`<option${n===r.team?' selected':''}>${esc(n)}</option>`).join('')}</select>${/^https:\/\/business\.google\.com\//.test(r.link||'')?`<a href="${esc(r.link)}" target="_blank" rel="noopener" style="color:#12411c;font-weight:600;white-space:nowrap">Open on Google</a>`:''}</label></span><button type="button" data-rvdel="${esc(r.id)}">Remove</button></li>`).join('')}</ul>`:'<p style="margin:8px 0 0;color:#17241a">No Google reviews this week yet. They appear here by themselves when Google emails you about a new review.</p>'}</div>`:'';
-  el.innerHTML=rankHtml(f,t)+el.innerHTML+vaPerfHtml(f,t);
+  el.innerHTML=rankHtml(f,t)+el.innerHTML+(S.team.some(m=>m.role==='sales'&&isRep(m))?repRankHtml(qtrOf(f),repOpps(),'',true):'')+vaPerfHtml(f,t);
   const sel=$('rv-team'),sig=tn.join('|');if(sel.dataset.sig!==sig){const cur=sel.value;sel.innerHTML='<option value="">No team</option>'+tn.map(n=>`<option>${esc(n)}</option>`).join('');sel.value=tn.includes(cur)?cur:'';sel.dataset.sig=sig}
   const d=$('rv-date');if(!d.value||d.dataset.wk!==f){const td=today();d.value=td>=f&&td<=t?td:t;d.dataset.wk=f}d.min=f;d.max=t;$('rv-box').hidden=!tn.length}
 $('rv-text').addEventListener('input',later(()=>{if(!$('rv-team').dataset.man)$('rv-team').value=revTeam($('rv-text').value)},250));$('rv-team').addEventListener('change',()=>{$('rv-team').dataset.man='1'});
@@ -1356,6 +1356,63 @@ $('rv-save').addEventListener('click',async()=>{const date=$('rv-date').value,te
   const team=$('rv-team').dataset.man?$('rv-team').value:revTeam(text);delete $('rv-team').dataset.man;$('rv-team').value='';await put('reviews',{date,stars:+$('rv-stars').value,name,text,team,created:Date.now()});$('rv-name').value='';$('rv-text').value='';$('rv-stars').value='5';alertBar('Review saved'+(team?' for '+team:' with no team credited'));if(db)rEmployees()});
 $('emp-perf').addEventListener('change',async e=>{const sel=e.target.closest('[data-rvteam]');if(!sel)return;const r=S.reviews.find(x=>x.id===sel.dataset.rvteam);if(!r)return;await put('reviews',{...r,team:sel.value});alertBar(sel.value?'Review credited to '+sel.value:'Review left with no team');if(db)rEmployees()});
 $('emp-perf').addEventListener('click',async e=>{const b=e.target.closest('[data-rvdel]');if(!b)return;await del('reviews',b.dataset.rvdel);if(db)rEmployees()});
+/* ---------- sales reps: dashboard and ranking (quote visits, jobs won, maintenance plans sold) ---------- */
+const REP_MIN=5,REP_GAP=90;
+const visitRep=b=>(b.techs||[]).find(id=>{const m=tById(id);return m&&isRep(m)})||'';
+/* One chance to sell per client visited: a return visit within 90 days, with nothing won in between, belongs to the same chance.
+   A job, an accepted quote or a plan goes to the last quote visit before it. A visit counts as done once its day has passed, unless it was a no-show or cancelled. */
+function repOpps(){const td=today(),C=new Map(S.contacts.map(c=>[c.id,c])),V=new Map(),E=new Map(),add=(m,k,v)=>{const a=m.get(k);if(a)a.push(v);else m.set(k,[v])},out=[];
+  for(const b of S.bookings){if(!C.has(b.contactId))continue;
+    if(b.visit){if(b.date&&b.status!=='cancelled')add(V,b.contactId,b)}
+    else if(!b.planId)add(E,b.contactId,{k:activeJ(b)?'job':'dead',d:sydDate(b.created||0)})}
+  if(!V.size)return out;
+  for(const q of S.quotes)if((q.status==='approved'||q.status==='converted')&&V.has(q.contactId))add(E,q.contactId,{k:'yes',d:sydDate(q.sentAt||q.created||0)});
+  for(const p of S.plans)if(V.has(p.contactId)&&(p.offer?p.agree?.status==='signed':p.active!==false))add(E,p.contactId,{k:'plan',d:sydDate(p.agree?.signedAt||p.created||0)});
+  for(const [cid,vs] of V){const ev=(E.get(cid)||[]).sort((a,b)=>a.d.localeCompare(b.d)),L=[];let cur=null;
+    for(const b of sortJ(vs)){const r=visitRep(b),went=b.status==='done'||(b.status!=='noshow'&&(b.date<td||(b.date===td&&ev.some(e=>e.d===td&&e.k!=='dead'))));
+      if(!cur||cur.rep!==r||parse(b.date)-parse(cur.last.date)>REP_GAP*DAYMS+36e5||(cur.went&&ev.some(e=>e.k!=='dead'&&e.d>=cur.went&&e.d<b.date)))L.push(cur={cid,rep:r,went:'',live:0,dead:0,yes:0,plan:false});
+      cur.last=b;if(went&&!cur.went)cur.went=b.date}
+    for(const e of ev){let o=null;for(const x of L)if(x.went&&x.went<=e.d)o=x;if(!o)continue;if(e.k==='job')o.live++;else if(e.k==='dead')o.dead++;else if(e.k==='yes')o.yes++;else o.plan=true}
+    for(const o of L){o.won=!!o.went&&(o.live>0||o.plan||(o.yes>0&&!o.dead));o.at=o.went||o.last.date;
+      o.st=o.won?'won':o.went?(['lost','nurture','outside'].includes(stageOf(C.get(cid)))?'not':'open'):o.last.status==='noshow'?'noshow':'coming';out.push(o)}}
+  return out}
+function repStats(id,f,t,O){const l=O.filter(o=>o.rep===id&&o.at>=f&&o.at<=t),n=s=>l.filter(o=>o.st===s).length,won=n('won'),done=won+n('not')+n('open'),noshow=n('noshow'),plans=l.filter(o=>o.plan).length,div=(a,b)=>b?a/b:null;
+  return {id,l,booked:l.length,done,noshow,coming:n('coming'),won,plans,rate:div(won,done),show:div(done,done+noshow),planRate:div(plans,won),ranked:done>=REP_MIN}}
+function repBoard(q,O){const live=q.to>=today(),L=S.team.filter(m=>m.role==='sales'&&isRep(m)).map(m=>({m,name:m.name||'Sales rep',...repStats(m.id,q.from,q.to,O)})).filter(x=>!x.m.archived||(!live&&x.booked));
+  L.sort((a,b)=>b.ranked-a.ranked||(a.ranked?b.rate-a.rate||b.won-a.won||b.plans-a.plans:b.done-a.done||b.won-a.won)||a.name.localeCompare(b.name));
+  L.forEach((x,i)=>{const p=L[i-1];x.pos=!x.ranked||!x.won?0:p&&p.pos&&p.rate===x.rate&&p.won===x.won&&p.plans===x.plans?p.pos:i+1});return L}
+const pct1=v=>v===null?'–':Math.round(v*100)+'%',plu=(n,w)=>n+' '+w+(n===1?'':'s');
+function repRankHtml(q,O,mine,owner,self){const B=repBoard(q,O),live=q.from===qtrOf(today()).from,ordL=p=>p===1?'1st':p===2?'2nd':p===3?'3rd':p+'th';
+  const lead=B.filter(x=>x.pos===1).map(x=>x.name),past=[];{let d=parse(q.from);for(let i=0;i<4;i++){const pq=qtrOf(ymd(addD(d,-1)));d=parse(pq.from);const w=repBoard(pq,O).filter(x=>x.pos===1);if(w.length)past.push({q:pq,w})}}
+  const head=live?(lead.length?(lead.length>1?'Tied for the lead: ':'Leading now: ')+esc(lead.join(', ')):'No one is ranked yet this quarter'):(lead.length?(lead.length>1?'Joint winners: ':'Winner: ')+esc(lead.join(', ')):'No winner this quarter');
+  const rows=B.map(x=>{const me=mine&&x.id===mine,left=REP_MIN-x.done;
+    const detail=[`${plu(x.booked,'quote visit')} booked, ${x.done} done${x.coming?', '+x.coming+' coming up':''}${x.noshow?', '+plu(x.noshow,'no-show'):''}`,`${plu(x.won,'job')} won`,`${plu(x.plans,'maintenance plan')} sold${x.won?' ('+pct1(x.planRate)+' of jobs won)':''}`];
+    return `<li class="${[x.pos&&x.pos<=3?'p'+x.pos:'',me?'me':''].join(' ').trim()}"><span class="rkpos">${x.pos?ordL(x.pos):'-'}</span><span class="rkteam"><b>${esc(x.name)}${me&&self?' <i>You</i>':''}</b>${detail.map(d=>`<small>${esc(d)}</small>`).join('')}${x.ranked?'':`<small><strong>${live?`Ranked after ${REP_MIN} visits done, ${left} to go`:`Not ranked, fewer than ${REP_MIN} visits done`}</strong></small>`}${owner?`<button type="button" class="btn g s rkopen" data-repsee="${esc(x.id)}" data-repq="${q.to<today()?'last':'quarter'}">Open dashboard</button>`:''}</span><span class="rkpts"><b>${pct1(x.rate)}</b><small>closing rate</small></span></li>`}).join('');
+  const none=owner?O.filter(o=>!o.rep&&o.at>=q.from&&o.at<=q.to).length:0;
+  return `<div class="card perf rank reprank"><h3>Sales rep ranking: ${esc(q.label)}</h3><p>Closing rate is jobs won out of quote visits done. The highest rate wins the quarter, once a rep has done ${REP_MIN} visits. The count starts again each quarter.</p>${B.length?`<div class="rklead">${head}</div><ol class="rkl">${rows}</ol>`:'<div class="rklead">No sales reps yet. Add one under Employees with the role Sales rep.</div>'}
+    ${none?`<p class="rpnone">${plu(none,'quote visit')} this quarter ${none===1?'has':'have'} no sales rep on ${none===1?'it':'them'}, so ${none===1?'it counts':'they count'} for no one.</p>`:''}
+    ${past.length?`<div class="rkpast"><b>Past winners</b>${past.map(x=>`<span>${esc(x.q.label)}: <b>${esc(x.w.map(y=>y.name).join(', '))}</b> · ${pct1(x.w[0].rate)} closing rate</span>`).join('')}</div>`:''}</div>`}
+let rpP='quarter',rpWho='';
+function rpRange(){const q=qtrOf(today()),t=today();if(rpP==='month'){const d=parse(t);return {from:ymd(new Date(d.getFullYear(),d.getMonth(),1)),to:ymd(new Date(d.getFullYear(),d.getMonth()+1,0)),label:d.toLocaleDateString('en-AU',{month:'long',year:'numeric'}),q}}
+  if(rpP==='last'){const p=qtrOf(ymd(addD(parse(q.from),-1)));return {...p,q:p}}return {...q,q}}
+const RPST={won:['Won','t-green'],open:['Waiting on client','t-amber'],not:['Not won','t-grey'],noshow:['No-show','t-red'],coming:['Coming up','t-blue']};
+function rReps(){const me=SALES()?meT():null,sel=$('rp-who'),reps=LT().filter(isRep);sel.hidden=!!me||!reps.length;
+  if(!me){if(!reps.some(m=>m.id===rpWho))rpWho=reps[0]?.id||'';setHTML(sel,reps.map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join(''));sel.value=rpWho}
+  const who=me||tById(rpWho);$('rp-per').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.rp===rpP));
+  if(!who){setHTML($('rp-body'),'<div class="card" style="padding:16px;background:#fff;color:#17241a"><b>No sales reps yet</b><p style="margin:6px 0 0;color:#3a463d">Add one under Employees with the role Sales rep and their numbers show here.</p></div>');return}
+  const R=rpRange(),O=repOpps(),x=repStats(who.id,R.from,R.to,O),tile=(l,v,a,b)=>`<div class="kpi"><small>${esc(l)}</small><b>${esc(v)}</b><span>${esc(a)}</span>${b||''}</div>`;
+  const L=[...x.l].sort((a,b)=>(b.last.date+(b.last.time||'')).localeCompare(a.last.date+(a.last.time||'')));
+  setHTML($('rp-body'),`<p class="hnote">${esc(R.label)}</p><div class="rptiles">`
+    +tile('Closing rate',pct1(x.rate),x.done?`${plu(x.won,'job')} won from ${plu(x.done,'quote visit')} done`:'Shows after your first quote visit is done'.replace('your',me?'your':'their'),`<div class="bar2"><i style="width:${x.rate===null?0:Math.round(x.rate*100)}%"></i></div>`)
+    +tile('Quote visits booked',x.booked+'',[x.done+' done',x.coming?x.coming+' coming up':'',x.noshow?plu(x.noshow,'no-show'):''].filter(Boolean).join(' · '))
+    +tile('Visits that went ahead',pct1(x.show),x.show===null?'No visits done yet':plu(x.noshow,'no-show'))
+    +tile('Jobs won',x.won+'',x.done?pct1(x.rate)+' of visits done':'No visits done yet')
+    +tile('Maintenance plans sold',x.plans+'',x.won?pct1(x.planRate)+' of jobs won':'No jobs won yet')+'</div>'
+    +repRankHtml(R.q,O,who.id,false,!!me)
+    +`<h3 class="rph">Clients behind these numbers</h3><ul class="list card">${L.length?paged('reps',L,o=>`<li><button class="rowbtn" data-rec="job:${esc(o.last.id)}"><div class="grow"><b>${esc(cName(o.cid))}<span class="tag ${RPST[o.st][1]}">${RPST[o.st][0]}</span>${o.plan?'<span class="tag t-green">Plan sold</span>':''}</b><span>${esc('Quote visit '+fdate(o.last.date)+(o.last.address?' · '+o.last.address:''))}</span></div></button></li>`,25):'<li class="empty"><div style="width:100%"><b>No quote visits in this period</b></div></li>'}</ul>`)}
+$('rp-per').addEventListener('click',e=>{const b=e.target.closest('[data-rp]');if(!b)return;rpP=b.dataset.rp;delete PG.reps;rReps()});
+$('rp-who').addEventListener('change',e=>{rpWho=e.target.value;delete PG.reps;rReps()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-repsee]');if(b&&!TECH){rpWho=b.dataset.repsee;rpP=b.dataset.repq||'quarter';delete PG.reps;location.hash='#reps';scrollTo(0,0)}});
 /* ---------- timesheets ---------- */
 let tswWk=0,tswWho='';
 const tsWeekKey=d=>ymd(empWkStart(d));
@@ -1413,7 +1470,7 @@ function exitLbl(){const t=meT();$('tech-exit').textContent=(t?t.name:'Tech mode
 function techWho(){const el=$('tech-who');if(!el)return;const cur=el.value;el.innerHTML=LT().length?LT().map(t=>`<option value="${esc(t.id)}">${esc(t.name)} · ${roleL(t.role)}</option>`).join(''):'<option value="">No team members yet</option>';if(cur&&LT().some(t=>t.id===cur))el.value=cur}
 {let armed=null;$('tech-exit').addEventListener('click',e=>{const b=e.currentTarget;if(!armed){b.textContent='Tap again to exit';b.classList.add('confirm');armed=setTimeout(()=>{armed=null;b.classList.remove('confirm');exitLbl()},3000);return}clearTimeout(armed);armed=null;b.classList.remove('confirm');exitLbl();b.classList.remove('confirm');setTech(false);location.hash='#home'})}
 function route(){
-  let h=location.hash.slice(1);h=OLD[h]||h;view=h==='payment'?'quotes':VIEWS[h]?h:'home';if(TECH&&VA()){if(!['calls','timesheet','pipeline','clients','inbox'].includes(view))view='calls'}else if(!TECH&&0){}else if(TECH&&view!=='schedule'&&view!=='jobs'&&view!=='timesheet'&&!(view==='quotes'&&SALES())&&!(view==='ranking'&&RANKME()))view='schedule';
+  let h=location.hash.slice(1);h=OLD[h]||h;view=h==='payment'?'quotes':VIEWS[h]?h:'home';if(TECH&&VA()){if(!['calls','timesheet','pipeline','clients','inbox'].includes(view))view='calls'}else if(!TECH&&0){}else if(TECH&&view!=='schedule'&&view!=='jobs'&&view!=='timesheet'&&!(view==='quotes'&&SALES())&&!(view==='reps'&&SALES())&&!(view==='ranking'&&RANKME()))view='schedule';
   const pay=!TECH&&(view==='quotes'||view==='invoices'),jp=!TECH&&(view==='jobs'||view==='plans');for(const v in VIEWS)$('v-'+v).hidden=v!==view&&!(pay&&(v==='quotes'||v==='invoices'))&&!(jp&&(v==='jobs'||v==='plans'));
   let ex=false;document.querySelectorAll('#tabs a').forEach(a=>{const hr=a.getAttribute('href'),on=pay?hr==='#payment':jp?hr==='#jobs':hr==='#'+view;a.toggleAttribute('aria-current',on);if(on&&a.classList.contains('x'))ex=true});$('more-btn').toggleAttribute('aria-current',ex);$('d-more').open&&$('d-more').close();$('d-create').open&&$('d-create').close();
   render();
