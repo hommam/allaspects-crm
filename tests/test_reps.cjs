@@ -44,6 +44,7 @@ const run=()=>{const w=boot(NOW),{S,c,v,j}=seed(w);const st=(r,f='2027-01-01',t=
   ok('an archived rep is not on the live board',!b.some(x=>x.id==='r4'));
   many('r3',4,1);b=B();ok('equal rate: more jobs won is ahead; fully equal reps tie',b.map(x=>x.id+x.pos).join()==='r21,r31,r13',b.map(x=>[x.id,x.pos,x.rate,x.won]));
   many('r4',6,5,'2026-11');many('r1',5,1,'2026-11');const h=w.__ev('repRankHtml')(q,w.__ev('repOpps')(),'',true);ok('past winners list last quarter, archived reps included',/Oct to Dec 2026: <b>Test Rep Old<\/b> · 83% closing rate/.test(h),h.slice(-400));
+  ok('Open dashboard keeps the quarter being looked at',/data-repq="quarter"/.test(h)&&/data-repq="last"/.test(w.__ev('repRankHtml')(w.__ev('qtrOf')('2026-12-28'),w.__ev('repOpps')(),'',true)));
   ok('tied lead is named',/Tied for the lead: Test Rep Ben, Test Rep Cal/.test(h));
   // speed with a full CRM
   clear();for(let k=0;k<1500;k++){const a=c();v(a,k%3?'r1':'', '2027-01-'+String(1+k%28).padStart(2,'0'));if(k%2)j(a,'2027-02-01')}const t0=performance.now();w.__ev('repRankHtml')(q,w.__ev('repOpps')(),'',true);const ms=performance.now()-t0;ok('fast with 1,500 clients ('+Math.round(ms)+' ms)',ms<400);
