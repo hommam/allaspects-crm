@@ -1573,7 +1573,7 @@ const EPL={standard:'Standard',leighton:'Leighton Green',bamboo:'Bamboo'},EHT={l
 const hName=(x,i)=>(x.name||'').trim()||'Hedge '+(i+1);
 const estName=(x,i)=>{const n=hName(x,i);return x.trim==='reduction'?'Reduction of '+n:x.trim==='overgrown'?'Trimming overgrown '+n:'Trimming '+n};
 const hSides=x=>['front','back','top'].filter(k=>x.sides&&x.sides[k]).map(k=>k[0].toUpperCase()+k.slice(1)).join(', ')||'No sides';
-const hSpec=x=>`${x.length||0} m · ${hSides(x)} · ${EPL[x.plant]||'Standard'} · ${EHT[x.height]||''} · ${ETR[x.trim]||''} trim${x.pool?' · pool/difficult access':''}${x.oneOff?' · one off':''}`;
+const hSpec=x=>!x.length&&!x.height&&!x.trim?'':`${x.length||0} m · ${hSides(x)} · ${EPL[x.plant]||'Standard'} · ${EHT[x.height]||''} · ${ETR[x.trim]||''} trim${x.pool?' · pool/difficult access':''}${x.oneOff?' · one off':''}`;
 const vidSrc=v=>v&&v.id?'/_blob/'+encodeURIComponent(v.id):(v&&/^(https:|\/_blob\/)/.test(v.url||'')?v.url:'');
 function estSummary(){const b=$('q-est');const e=qEst;if($('q-diff')){diffOpts($('q-diff'),$('q-diff').value||editQ?.diff,diffAuto(e));$('q-diffwhy').textContent=diffWhy}
   if(!e){b.innerHTML=`<div class="esth"><div><b>Estimates calculator</b><p>Measure the hedges, add a video for each and fill this quote in automatically.</p></div><button type="button" class="btn p s" id="q-calc">Open</button></div>`;return}
@@ -1619,7 +1619,7 @@ function fileHtml(f,src){const t=f.type||guessType(f.name);
   if(/^video\//.test(t)||!f.name)return `<video controls playsinline preload="metadata" src="${esc(src)}"></video>`;
   return `<p style="margin:10px 0 0"><a href="${esc(src)}" target="_blank" rel="noopener">📎 ${esc(f.name)}</a></p>`}
 const DIFF={easy:'Easy',medium:'Medium',hard:'Hard'};
-function diffAuto(e){if(!e||!e.items)return '';const it=e.items.filter(x=>!x.shadowed);if(!it.length)return '';const red=it.some(x=>x.trim==='reduction'),waste=!!(e.waste&&e.waste.trailer),pool=it.some(x=>x.pool);return red&&waste?'hard':pool||red?'medium':'easy'}
+function diffAuto(e){if(!e||!e.items)return '';const it=e.items.filter(x=>!x.shadowed&&(x.trim||x.length));if(!it.length)return '';const red=it.some(x=>x.trim==='reduction'),waste=!!(e.waste&&e.waste.trailer),pool=it.some(x=>x.pool);return red&&waste?'hard':pool||red?'medium':'easy'}
 function diffOf(r){if(!r||r.visit)return '';if(DIFF[r.diff])return r.diff;const q=r.quoteId?S.quotes.find(x=>x.id===r.quoteId):null;if(q&&DIFF[q.diff])return q.diff;return diffAuto(r.estimate||q?.estimate)}
 const diffTag=r=>{const d=diffOf(r);return d?`<span class="df ${d}">${DIFF[d]}</span>`:''};
 const diffWhy='Hard: a reduction with green waste taken away. Medium: a pool is involved, or a reduction without waste. Easy: maintenance and overgrown trims only.';
@@ -2255,6 +2255,42 @@ function nextOpen(t,from,to){const {h,m,s}=sydParts(t);const into=(h*60+m)*60000
 function autoFill(body,inv,c,col='invoices'){let tot='';try{tot=money(totalOf(inv))+(S.settings.gst!==false?' inc GST':'')}catch(e){}
   return String(body||'').replace(/\{\{\s*appointment\.start_?time\s*\}\}/gi,tm12(inv.time)).replace(/\{\{\s*appointment\.start_?time_?plus_?(\d+)h?\s*\}\}/gi,(_,h)=>{if(!inv.time)return '';const [hh,mm]=inv.time.split(':').map(Number);const t=(hh+ +h)%24;return tm12(String(t).padStart(2,'0')+':'+String(mm).padStart(2,'0'))}).replace(/\{\{\s*appointment\.date\s*\}\}/gi,inv.date?fdate(inv.date):'').replace(/\(contact first name\)/gi,first(c)).replace(/\{\{\s*contact\.(first_?name|name)\s*\}\}/gi,first(c)).replace(/\{\{\s*contact\.full_?name\s*\}\}/gi,c.name||'').replace(/\{name\}/g,first(c))
    .replace(/\{number\}/g,ref(col,inv)).replace(/\{total\}/g,tot).replace(/\{due\}/g,inv.due?fdate(inv.due):'').replace(/\{link\}/g,inv.link||'').replace(/\{review_?link\}/gi,rvUrl()).replace(/\{booking_?link\}/gi,bookLink(c&&c.id?c:null)).replace(/\{business\}/g,S.settings.biz||'All Aspects Landscapes')}
+/* ---------- seasonal messages: next date, daily limit, opt-out, and the one-time start for people moved in with them held off ---------- */
+const SEASON_DAY=80,SEASON_RUN=8; /* a big group goes out over several days: at most 80 people a day, 8 a minute, so the text and email services keep up */
+const SEASON_FLOOR=Date.UTC(2026,11,1); /* people moved in with this stage date entered the stage before it */
+const STOPRE=/^\s*(stop|stop all|stopall|unsubscribe|opt ?out|end|quit)\s*[.!]*\s*$/i;
+const saidStop=c=>!!c&&S.acts.some(a=>a.contactId===c.id&&a.dir==='in'&&(a.ts||0)>(c.dndOffAt||0)&&STOPRE.test(String(a.text||'').trim().split('\n')[0]));
+function seasonNext(ss,base,from){let best=null;const y0=+sydDate(base).slice(0,4);
+  for(const x of ss)for(const y of [y0,y0+1]){const t=sydTs(`${y}-${String(x.month).padStart(2,'0')}-${String(x.day).padStart(2,'0')}`,String(from).padStart(2,'0')+':00');if(t>=base-60000&&(!best||t<best.t))best={t,k:ss.indexOf(x)}}return best}
+const seasonText=b=>/\bstop\b|unsubscribe/i.test(b)?b:b.replace(/\s+$/,'')+'\nReply STOP to opt out';
+function seasonMail(b){if(/\bstop\b|unsubscribe/i.test(b))return b;b=b.replace(/\s+$/,'');const l='If you’d rather not get these emails, reply STOP.',m=b.match(/(?:^|[\s.!?])((Cheers|Thanks|Thank you|Kind regards|Regards|Warm regards),?)[ \t]*\n?[ \t]*([A-Z][a-z]+)\.?$/);
+  if(!m)return b+'\n\n'+l;const i=m.index+m[0].indexOf(m[1]);return b.slice(0,i).replace(/\s+$/,'')+'\n\n'+l+'\n\n'+b.slice(i)}
+function seasonHeld(){const a=S.automations.find(x=>x.on&&x.trigger==='nurture'&&(x.steps||[]).some(s=>s.type==='season'&&(s.seasons||[]).some(y=>y.month&&y.day)));
+  if(!a||TECH||S.settings.seasonGo||(window.aalHost&&window.aalHost.role!=='owner'))return null;
+  const steps=a.steps,si=steps.findIndex(s=>s.type==='season'),ss=steps[si].seasons.filter(y=>y.month&&y.day),from=a.from??9;
+  const wait=steps.slice(0,si).reduce((n,s)=>n+(s.type==='wait'?(s.amount||1)*({minutes:6e4,hours:36e5,days:864e5}[s.unit||'days']):0),0),tomorrow=sydTs(addDays(sydDate(Date.now()),1),'00:00');
+  const L=S.contacts.filter(c=>c.stage==='nurture'&&c.imported&&c.auto?.[a.id]?.i>=steps.length);if(!L.length)return null;
+  const go=[];let dnd=0,none=0;for(const c of L){if(c.dnd||saidStop(c)){dnd++;continue}if(!c.phone&&!c.email){none++;continue}
+    const since=c.nurtureAt||((c.stageAt||0)<=SEASON_FLOOR?0:c.stageAt),at=Math.max(since+wait,tomorrow),n=seasonNext(ss,at,from);go.push({c,at,t:n.t,k:n.k})}
+  const G=new Map();for(const g of go){const x=G.get(g.t)||{t:g.t,s:ss[g.k],n:0,sms:0,mail:0};x.n++;if(g.c.phone&&x.s.sms)x.sms++;if(g.c.email&&x.s.email)x.mail++;G.set(g.t,x)}
+  return {a,si,go,dnd,none,groups:[...G.values()].sort((x,y)=>x.t-y.t)}}
+function seasonCard(){const el=$('mk-season');if(!el)return;const h=seasonHeld();el.hidden=!h;if(!h){setHTML(el,'');return}
+  const d=t=>new Date(t).toLocaleDateString('en-AU',{day:'numeric',month:'long',year:'numeric',timeZone:'Australia/Sydney'}),f=n=>n.toLocaleString('en-AU'),ppl=n=>f(n)+(n===1?' person':' people');
+  const seen=new Map();for(const g of h.groups)if(!seen.has(g.s))seen.set(g.s,g);const fill=b=>autoFill(b||'',{}, {name:'Sam'},'contacts');
+  setHTML(el,`<h3>Start seasonal messages for the people you moved in</h3>
+   <p>${ppl(h.go.length)} in Seasonal nurture ${h.go.length===1?'isn’t':'aren’t'} getting them yet. Press once to start them. Nothing goes out today.</p>
+   <ul>${h.groups.map(g=>{const days=Math.ceil(g.n/SEASON_DAY);return `<li><b>${esc(d(g.t))}${days>1?' to '+esc(d(sydTs(addDays(sydDate(g.t),days-1),'12:00'))):''}</b><span>${esc(g.s.name||'Seasonal message')}: ${ppl(g.n)}, ${f(g.sms)} ${g.sms===1?'text':'texts'} and ${f(g.mail)} ${g.mail===1?'email':'emails'}</span></li>`}).join('')}</ul>
+   <p>At most ${SEASON_DAY} people a day get one, from ${esc(hrTxt(h.a.from??9))}. After that they carry on every year, like everyone else in Seasonal nurture.</p>
+   ${h.dnd||h.none?`<p>Left out: ${[h.dnd?f(h.dnd)+' on Do not disturb':'',h.none?f(h.none)+' with no phone or email':''].filter(Boolean).join(' and ')}.</p>`:''}
+   ${[...seen.values()].map(g=>`<details><summary>Read the ${esc(g.s.name||'seasonal')} messages</summary>${g.s.sms?`<b>Text</b><div class="sgmsg">${esc(seasonText(fill(g.s.sms)))}</div>`:''}${g.s.email?`<b>Email: ${esc(fill(g.s.subject))}</b><div class="sgmsg">${esc(seasonMail(fill(g.s.email)))}</div>`:''}</details>`).join('')}
+   <button type="button" class="btn p" id="season-go">Start for ${ppl(h.go.length)}</button>`)}
+let seasonBusy=false;
+async function seasonStart(){if(seasonBusy)return;const h=seasonHeld();if(!h)return;seasonBusy=true;const b=$('season-go');if(b){b.disabled=true;b.textContent='Starting…'}
+  try{const rows=h.go.map(({c,at})=>{const x={...c,auto:{...(c.auto||{}),[h.a.id]:{i:h.si,at,src:c.stageAt||1}}};delete x.id;return {col:'contacts',id:c.id,data:x}});
+    if(window.aalHost?.bulk)await window.aalHost.bulk(rows);else for(const r of rows)await put('contacts',{...r.data,id:r.id});
+    S.settings={...S.settings,seasonGo:Date.now()};await saveSettings();alertBar('Seasonal messages are on for '+h.go.length.toLocaleString('en-AU')+' people. The first go out on '+new Date(h.groups[0].t).toLocaleDateString('en-AU',{day:'numeric',month:'long',timeZone:'Australia/Sydney'})+'.')}
+  catch(e){alertBar('That didn’t finish: '+(e.message||e)+'. Press it again to carry on.')}finally{seasonBusy=false;seasonCard()}}
+document.addEventListener('click',e=>{const b=e.target.closest('#season-go');if(b&&!TECH)armDel(b,seasonStart)});
 let autoBusy=false;
 const DEV=(()=>{try{let d=localStorage.getItem('aal_dev');if(!d){d=Math.random().toString(36).slice(2,10);localStorage.setItem('aal_dev',d)}return d}catch(e){return 'dev'}})();
 async function autoLease(){if(!db)return true;if(window.__SERVER){try{await db.doc('settings/autolock').set({dev:'server',at:Date.now()})}catch(e){}return true}try{const r=await db.doc('settings/autolock').get();const l=r?.exists?r.data():null;const now=Date.now();
@@ -2265,7 +2301,7 @@ async function runAutos(){if(autoBusy||!loaded&&db||TECH)return;autoBusy=true;tr
   const now=Date.now();
   for(const a of S.automations.filter(a=>a.on&&AUTO_T[a.trigger])){
     const T=AUTO_T[a.trigger],col=T.col,L=()=>S[col];
-    const from=a.from??9,to=a.to??19,steps=a.steps||[];
+    const from=a.from??9,to=a.to??19,steps=a.steps||[];let sRun=0,sToday=-1;
     for(const i0 of [...L()]){let inv=L().find(x=>x.id===i0.id);
       const t0=inv&&(T.start?T.start(inv):inv.sentAt);if(!inv||!t0||t0<(a.onAt||0)||!T.live(inv))continue;
       const old=inv.auto?.[a.id];let st={...(old&&(old.src===undefined||old.src===t0)?old:{i:(col==='bookings'&&inv.part>1?(bi=>bi<0?steps.length:bi)(steps.findIndex(x=>x.type==='before')):0),at:t0+(TRIG[a.trigger]?.[1]?(a.n||2)*86400000:0)}),src:t0};
@@ -2274,13 +2310,14 @@ async function runAutos(){if(autoBusy||!loaded&&db||TECH)return;autoBusy=true;tr
       const c=(col==='contacts'?inv:cById(inv.contactId))||{};let guard=0;
       while(st.i<steps.length&&(now>=st.at||steps[st.i].type==='before')&&guard++<50){const step=steps[st.i];
         if(step.type==='season'){const ss=(step.seasons||[]).filter(x=>x.month&&x.day);if(!ss.length){st.i++;continue}
-          if(!st.due){let best=null;const base=Math.max(st.at,now-3600000);const y0=+sydDate(base).slice(0,4);
-            for(const x of ss)for(const y of [y0,y0+1]){const t=sydTs(`${y}-${String(x.month).padStart(2,'0')}-${String(x.day).padStart(2,'0')}`,String(from).padStart(2,'0')+':00');if(t>=base-60000&&(!best||t<best.t))best={t,k:ss.indexOf(x)}}
-            st.due=best.t;st.k=best.k}
+          if(!st.due){const best=seasonNext(ss,Math.max(st.at,now-3600000),from);st.due=best.t;st.k=best.k}
           if(now<st.due){st.at=st.due;break}
-          const x=ss[st.k]||ss[0];const ran={...st,due:null,k:null,at:now+86400000};
+          if(!c.dnd&&saidStop(c)){await patch('contacts',c.id,{dnd:true,dndAt:now,dndWhy:'Replied STOP'});await put('acts',{type:'note',contactId:c.id,text:'Replied STOP: do not disturb switched on',ts:now});break}
+          if(sToday<0){const td=sydDate(now),L2=S.contacts.map(r=>r.auto?.[a.id]?.last).filter(Boolean);sToday=L2.filter(t=>sydDate(t)===td).length;sRun=L2.filter(t=>now-t<55000).length}
+          if(nextOpen(now,from,to)>now||sRun>=SEASON_RUN||sToday>=SEASON_DAY)break;sRun++;sToday++;
+          const x=ss[st.k]||ss[0];const ran={...st,due:null,k:null,at:now+86400000,last:now};
           inv=L().find(r=>r.id===inv.id)||inv;await patch(col,inv.id,{auto:{...(inv.auto||{}),[a.id]:ran}});
-          const cc=col==='contacts'?inv:c;if(x.sms)await sendSms(cc.id,autoFill(x.sms,inv,cc,col));if(x.email)await sendEmail(cc.id,autoFill(x.subject||'',inv,cc,col),autoFill(x.email,inv,cc,col));
+          const cc=col==='contacts'?inv:c;if(x.sms)await sendSms(cc.id,seasonText(autoFill(x.sms,inv,cc,col)));if(x.email)await sendEmail(cc.id,autoFill(x.subject||'',inv,cc,col),seasonMail(autoFill(x.email,inv,cc,col)));
           st=ran;break}
         if(step.type==='before'){st.ap=inv.date;const ap=apptTs(inv);if(!ap||now>=ap){st.i=steps.length;break}
           const amt=step.amount||1,tg=(step.unit||'days')==='days'?sydTs(addDays(inv.date,-amt),String(Math.min(Math.max(+(inv.time||'08:00').slice(0,2),from),to-1)).padStart(2,'0')+':'+(+(inv.time||'08:00').slice(0,2)>=from&&+(inv.time||'08:00').slice(0,2)<to?(inv.time||'08:00').slice(3,5):'00')):ap-amt*3600000;
@@ -2299,7 +2336,7 @@ async function runAutos(){if(autoBusy||!loaded&&db||TECH)return;autoBusy=true;tr
         if(!T.live(L().find(x=>x.id===inv.id)||inv)&&st.i<steps.length)break;
         st=ran}
       inv=L().find(x=>x.id===inv.id)||inv;const prev=inv.auto?.[a.id];
-      if(!prev||prev.i!==st.i||prev.at!==st.at)await patch(col,inv.id,{auto:{...(inv.auto||{}),[a.id]:st}});
+      if(!prev||prev.i!==st.i||prev.at!==st.at||prev.due!==st.due)await patch(col,inv.id,{auto:{...(inv.auto||{}),[a.id]:st}});
     }}
  }catch(e){console.warn('automations',e)}finally{autoBusy=false}}
 setInterval(runAutos,60000);
@@ -2319,7 +2356,7 @@ const unitTxt=(n,u)=>n+' '+(n==1?u.replace(/s$/,''):u);
 const stepChip=s=>s.type==='season'?(s.seasons||[]).map(x=>`<i>${esc(x.name||'Season')} ${x.day} ${['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][x.month]||''}: Text + Email</i>`).join('<em>·</em>')+'<em>↻ every year</em>':s.type==='before'?`<em>wait until ${esc(unitTxt(s.amount||1,s.unit||'days'))} before</em>`:s.type==='stage'?`<i>Move to ${esc(STAGES.find(x=>x[0]===s.stage)?.[1]||'?')}</i>`:s.type==='wait'?`<em>wait ${esc(unitTxt(s.amount||1,s.unit||'days'))}</em>`:`<i>${{sms:'Text',email:'Email',notify:'Notify team'}[s.type]}</i>`;
 function rMarketing(){
   chips('marketing');const isA=F.marketing==='auto';$('mk-auto').hidden=!isA;$('mk-camp').hidden=isA;
-  const need=!connected('sms')||!connected('email');
+  const need=!connected('sms')||!connected('email');seasonCard();
   $('mk-banner').hidden=true;$('mk-banner').textContent='Set these up now. They start running once texting and email are connected to your server, and nothing sends until then.';
   $('auto-list').innerHTML=S.automations.length?[...S.automations].sort((a,b)=>(a.created||0)-(b.created||0)).map(a=>`<li><div class="grow"><b>${esc(a.name)}</b><span class="note" style="margin:2px 0 0">${esc(trigText(a))} · sends ${esc(hrTxt(a.from??9))}–${esc(hrTxt(a.to??19))}</span><div class="flow">${(a.steps||[]).map(stepChip).join('<em>→</em>')}</div></div><button class="btn g s" data-auto="${esc(a.id)}">Edit</button><button class="sw" data-swauto="${esc(a.id)}" aria-pressed="${!!a.on}" aria-label="Turn ${esc(a.name)} ${a.on?'off':'on'}"></button></li>`).join(''):`<li><div class="grow"><b>No automations yet</b><span class="note" style="margin:2px 0 0">Tap New automation to build one.</span></div></li>`;
   $('camp-list').innerHTML=S.campaigns.length?[...S.campaigns].sort((a,b)=>(b.created||0)-(a.created||0)).map(c=>`<li><button class="rowbtn" data-camp="${esc(c.id)}"><div class="grow"><b>${esc(c.name)}${tag('campaign',c.status||'draft')}</b><span>${c.chan==='email'?'Email':'Text'} · ${esc(audText(c))} · ${(n=>n+' recipient'+(n===1?'':'s'))(recips(c).length)}${c.sendAt?' · '+esc(fdate(c.sendAt.slice(0,10))):''}</span></div></button></li>`).join(''):empty('No campaigns yet','Send a special offer or seasonal reminder to a group of clients.',['campaign','New campaign']);
