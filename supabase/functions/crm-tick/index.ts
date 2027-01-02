@@ -396,7 +396,7 @@ async function sendMail(sb) {
    Needs the function secret META_CAPI_TOKEN. Nothing leaves unless this is the live CRM with the key added and live chosen.
    Meta's own "test events" still count in the ad account, so practice mode never contacts Meta at all. */
 const META_PIXEL = '24892850520304906', META_URL = 'https://graph.facebook.com/v26.0/' + META_PIXEL + '/events', META_LIVE_DB = 'orlrhlsvsnstbabqwsmg';
-const META_HOLD = 30 * 60000, META_MAX_AGE = 6.5 * 864e5; // half an hour to fix a slip; Meta refuses anything over 7 days old
+const META_HOLD = 30 * 60000, META_TEST_HOLD = 2 * 60000, META_MAX_AGE = 6.5 * 864e5; // half an hour to fix a slip (2 minutes on the test CRM); Meta refuses anything over 7 days old
 const fbNum = (v) => (/^fb\.\d\.\d{10,13}\.[A-Za-z0-9_.-]{1,500}$/.test(String(v || '')) ? String(v) : '');
 function metaPhone(p) { let d = String(p || '').replace(/\D/g, '').replace(/^0011/, ''); if (/^0\d{9}$/.test(d)) d = '61' + d.slice(1); else if (/^4\d{8}$/.test(d)) d = '61' + d; d = d.replace(/^610/, '61').replace(/^0+/, ''); return d.length >= 10 && d.length <= 15 ? d : ''; }
 const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -440,7 +440,7 @@ async function sendMeta(sb, rows, now = Date.now()) {
   const cfg = doc('settings', 'meta') || {}, mode = cfg.mode === 'live' || cfg.mode === 'test' ? cfg.mode : 'off';
   const out = { mode, sent: 0, practice: 0, waiting: 0, failed: 0 };
   if (mode === 'off') return out;
-  const real = mode === 'live' && String(Deno.env.get('SUPABASE_URL') || '').includes(META_LIVE_DB), token = Deno.env.get('META_CAPI_TOKEN') || '';
+  const liveDb = String(Deno.env.get('SUPABASE_URL') || '').includes(META_LIVE_DB), real = mode === 'live' && liveDb, hold = liveDb ? META_HOLD : META_TEST_HOLD, token = Deno.env.get('META_CAPI_TOKEN') || '';
   const log = new Map(rows.filter((r) => r.col === 'metalog').map((r) => [r.id, r.data || {}])), facts = metaFacts(rows, +cfg.since || 0, now), have = new Set(facts.map((f) => f.id));
   let problem = '';
   if (real && !token) problem = 'The Meta key (META_CAPI_TOKEN) has not been added to the server yet, so nothing is being sent.';
@@ -453,7 +453,7 @@ async function sendMeta(sb, rows, now = Date.now()) {
     const save = (x) => putDoc(sb, 'metalog', f.id, { ...base, ...x });
     if (now - at > META_MAX_AGE) { out.failed++; await save({ status: 'skipped', done: now, why: f.kind === 'won' && !(f.value > 0) ? 'no price was saved on the job' : 'too old for Meta to accept' + (l && l.why ? ' (' + l.why + ')' : '') }); continue; }
     const noPrice = f.kind === 'won' && !(f.value > 0);
-    if (!l || now - seen < META_HOLD || noPrice) { out.waiting++; const why = noPrice ? 'waiting for a price on the job' : ''; if (!l || (l.why || '') !== why || l.value !== base.value) await save({ status: 'hold', ...(why ? { why } : {}) }); continue; }
+    if (!l || now - seen < hold || noPrice) { out.waiting++; const why = noPrice ? 'waiting for a price on the job' : ''; if (!l || (l.why || '') !== why || l.value !== base.value) await save({ status: 'hold', due: seen + hold, ...(why ? { why } : {}) }); continue; }
     if (l.status === 'retry' && now < (l.next || 0)) { out.waiting++; continue; }
     const { e, shared } = await metaEvent(f, at);
     if (!shared.length) { out.failed++; await save({ status: 'skipped', done: now, why: 'no email or mobile to match' }); continue; }
