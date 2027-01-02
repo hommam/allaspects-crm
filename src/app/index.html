@@ -699,6 +699,12 @@ main #v-settings #f-set input::placeholder,main #v-settings #f-set textarea::pla
         <div class="acts" style="margin-top:12px;justify-content:flex-start;gap:8px;flex-wrap:wrap"><button type="button" class="btn p s" id="xr-connect">Connect to Xero</button><button type="button" class="btn p s" id="xr-save" hidden>Save accounts</button><button type="button" class="btn g s" id="xr-sync" hidden style="color:#17241a;background:#eef3ea;border:1px solid #b9c6b3">Copy to Xero now</button><button type="button" class="btn g s" id="xr-off" hidden style="color:#17241a;background:#eef3ea;border:1px solid #b9c6b3">Disconnect</button></div>
         <p id="xr-msg" style="margin:10px 0 0;font-size:14px;color:#3a463d" hidden></p>
       </div></div>
+      <div id="meta-box" hidden><div class="bar"><h2>Results sent to Meta</h2></div><div class="card sec mlbox" style="padding:14px;color:#17241a;background:#fff">
+        <p id="mt-st" style="margin:0 0 10px;color:#17241a;font-size:14.5px;line-height:1.45"></p>
+        <label for="mt-mode">Mode</label><select id="mt-mode"><option value="off">Off: share nothing</option><option value="test">Practice: show what would be sent, send nothing</option><option value="live">Live: send to Meta</option></select>
+        <div class="acts" style="margin-top:12px;justify-content:flex-start"><button type="button" class="btn p s" id="mt-save">Save</button></div>
+        <div id="mt-list" style="margin-top:12px;color:#17241a"></div>
+      </div></div>
       <div id="phone-box" hidden><div class="bar"><h2>Business phone</h2></div><div class="card sec mlbox" style="padding:14px;color:#17241a;background:#fff">
         <p id="pb-st" style="margin:0 0 10px;color:#17241a;font-size:14.5px;line-height:1.45"></p>
         <label for="pb-num">Business number</label><input id="pb-num" autocomplete="off" inputmode="tel" placeholder="0483 963 448">
@@ -2413,6 +2419,26 @@ $('xr-save').addEventListener('click',async()=>{if(locked('xrs',2000))return;con
   try{await window.aalHost.xero('map',{map:{sales:v('xr-sales'),transfer:v('xr-transfer'),cash:v('xr-cash')},names:{sales:nm('xr-sales'),transfer:nm('xr-transfer'),cash:nm('xr-cash')}});xrMsg('Accounts saved. Invoices you send from now on are copied to Xero.');xeroBox()}catch(e){xrMsg(e.message||'Couldn’t save the accounts.',true)}});
 $('xr-sync').addEventListener('click',async()=>{if(locked('xry',5000))return;xrMsg('Copying…');try{const r=await window.aalHost.xero('sync');xrMsg(r.skipped?'Nothing to copy ('+r.skipped+').':'Copied '+(r.invoices||0)+' invoice'+((r.invoices||0)===1?'':'s')+' and '+(r.payments||0)+' payment'+((r.payments||0)===1?'':'s')+'.'+(r.problems?' '+r.problems+' could not be copied.':'')+(r.waiting?' '+r.waiting+' still waiting.':''),!!r.problems);xeroBox()}catch(e){xrMsg(e.message||'Couldn’t copy to Xero.',true)}});
 $('xr-off').addEventListener('click',()=>armDel($('xr-off'),async()=>{try{await window.aalHost.xero('disconnect');XR_ACC=null;xrMsg('Xero is disconnected. Nothing more will be copied.');xeroBox()}catch(e){xrMsg(e.message||'Couldn’t disconnect.',true)}}));
+/* ---------- results sent to Meta: good leads and won jobs (the server does the sending, this shows it) ---------- */
+let METAL=[];const MT_SHARE={email:'email (scrambled)',mobile:'mobile (scrambled)',click:'Facebook’s ad click number',browser:'Facebook’s browser number'};
+function metaResults(){const box=$('meta-box');if(!box)return;const H=window.aalHost;if(TECH||!H||H.role!=='owner'||!db){box.hidden=true;return}box.hidden=false;
+  const get=id=>db.doc('settings/'+id).get().then(a=>a?.exists?a.data()||{}:{}).catch(()=>({}));
+  Promise.all([get('meta'),get('metastat')]).then(([m,st])=>{const mode=m.mode==='live'||m.mode==='test'?m.mode:'off',test=window.AAL_ENV==='staging',sel=$('mt-mode');
+    if(document.activeElement!==sel)sel.value=mode;[...sel.options].forEach(o=>{if(o.value==='live')o.disabled=test});
+    const when=t=>new Date(t).toLocaleString('en-AU',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+    let t=mode==='live'?'<b>Live.</b> Good leads and won jobs are sent to Meta.':mode==='test'?'<b>Practice.</b> The list below shows what would be sent. Nothing goes to Meta.':'<b>Off.</b> Nothing is shared with Meta.';
+    t+='<br>When someone from Facebook or Instagram turns out to be a good lead (green) or books a job, this tells Meta, so your ads can look for more people like them.<br><b>Shared:</b> their email and mobile, scrambled so Meta can only match people it already knows, Facebook’s own click and browser numbers, the date, and the price of a won job. <b>Never shared:</b> their name, address, notes, photos or messages.<br><b>Who:</b> only new website leads from Facebook or Instagram'+(mode==='off'?' from the day it’s switched on':m.since?' since '+esc(when(m.since)):'')+'. Nobody already in the CRM, nobody on Do not disturb, and nobody who asked to be left out (tick it on their client page).';
+    if(test)t+='<br><b>This is the test CRM, so it can’t send to Meta.</b>';
+    if(st.lastError&&mode==='live')t+='<br><span style="color:#8a1c13;font-weight:600">Last problem: '+esc(st.lastError)+'</span>';
+    setHTML($('mt-st'),t);
+    const L=[...METAL].filter(x=>x.contactId).sort((a,b)=>(b.done||b.seen||0)-(a.done||a.seen||0)).slice(0,15);
+    const word=x=>x.status==='sent'?['Sent '+when(x.done),'#12411c']:x.status==='practice'?['Practice only, not sent. '+when(x.done),'#5a4200']:x.status==='skipped'?['Not sent: '+(x.why||''),'#8a1c13']:x.status==='retry'?['Trying again. '+(x.why||''),'#8a1c13']:[x.why?x.why[0].toUpperCase()+x.why.slice(1):'Waiting until '+when((x.seen||0)+18e5)+', in case it changes','#3a463d'];
+    setHTML($('mt-list'),mode==='off'&&!L.length?'':'<b>Latest</b>'+(L.length?'<ul style="list-style:none;margin:6px 0 0;padding:0">'+L.map(x=>{const [w,c]=word(x);return `<li style="padding:9px 0;border-top:1px solid #d5dccf;color:#17241a;font-size:14.5px;line-height:1.4"><b>${esc(cName(x.contactId))}</b>: ${x.kind==='won'?'won job'+(x.value>0?', '+money(x.value):''):'good lead'}<br><span style="color:${c};font-weight:600">${esc(w)}</span>${x.shared?`<br><span style="color:#3a463d">${x.status==='sent'?'Shared':'Would share'}: ${esc([...x.shared.map(k=>MT_SHARE[k]||k),...(x.kind==='won'?['price']:[])].join(', '))}</span>`:''}</li>`}).join('')+'</ul>':'<p style="margin:6px 0 0;color:#3a463d">Nothing yet.</p>'))})}
+$('mt-save').addEventListener('click',async()=>{const mode=$('mt-mode').value;let m={};try{const a=await db.doc('settings/meta').get();m=a?.exists?a.data()||{}:{}}catch(e){}const was=m.mode==='live'||m.mode==='test'?m.mode:'off';
+  if(mode==='live'&&window.AAL_ENV==='staging'){alertBar('The test CRM can’t send to Meta');return}
+  if(mode==='live'&&was!=='live'&&!confirm('Start sending good leads and won jobs to Meta? From now on, new Facebook and Instagram leads have their email and mobile shared with Meta, scrambled.'))return;
+  const o={...m,mode};if(mode!=='off'&&mode!==was)o.since=Date.now();
+  try{await db.doc('settings/meta').set(o);flash(mode==='live'?'Sending to Meta is on':mode==='test'?'Practice mode is on':'Nothing is shared with Meta')}catch(e){flash("Couldn’t save that")}metaResults()});
 async function mailSave(){const mode=$('ml-mode').value,from=$('ml-from').value.trim(),testTo=$('ml-test').value.trim(),okA=x=>/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x);
   const replyTo=$('ml-reply').value.trim();if(replyTo&&!okA(replyTo)){alertBar('That reply address doesn’t look right');return}
   if(mode!=='off'&&!okA(from)){alertBar('Enter the email address to send from');return}
@@ -2441,7 +2467,7 @@ async function srvStatus(){const box=$('srv-box');if(!box)return;if(TECH||!windo
   if(window.aalHost?.version)t+='<br><span style="color:#3a463d">Version: '+esc(window.aalHost.version)+'</span>';
   setHTML($('srv-st'),t)}
 window.addEventListener('aal-version',()=>{try{srvStatus()}catch(e){}});
-function rSettings(){techWho();srvStatus();mailBox();xeroBox();phoneBox();
+function rSettings(){techWho();srvStatus();mailBox();xeroBox();metaResults();phoneBox();
   const s=S.settings;
   if(!setFilled){$('s-biz').value=s.biz||'';$('s-abn').value=s.abn||'';$('s-bphone').value=s.phone||'';$('s-bemail').value=s.email||'';$('s-baddr').value=s.address||'';$('s-gst').checked=s.gst!==false;$('s-terms').value=s.terms??14;$('s-invstart').value=s.invStart||562;$('s-pay').value=s.payinfo||'';$('s-review').value=s.reviewUrl||'';$('s-web').value=s.website??'https://allaspectslandscape.com.au/';$('s-area').value=s.area??DEF_AREA;$('s-color').value=/^#[0-9a-f]{6}$/i.test(s.color||'')&&!['#3b5bdb','#1a7f4b','#2e8b3a','#14412a','#17241a'].includes(s.color.toLowerCase())?s.color:'#1f3326';setFilled=true}
   $('qdocs').innerHTML=(S.settings.quoteDocs||[]).map((d,i)=>`<li style="display:flex;align-items:center;gap:8px;padding:8px 0;color:#111"><a href="/_blob/${esc(encodeURIComponent(d.id))}" target="_blank" rel="noopener" style="flex:1;color:#111;font-weight:600">📎 ${esc(d.name)}</a><button type="button" class="btn g s" data-qdoc-rm="${i}" style="color:#111">Remove</button></li>`).join('')||'<li class="note" style="color:#333">None yet</li>';
@@ -3423,7 +3449,7 @@ function fillView(id){
   $('v-meta').textContent=[ST.contact[c.status]?.[0],SRC[srcOf(c)],c.unsub?'Unsubscribed':c.marketing?'OK to market':''].filter(Boolean).join(' · ');
   $('v-dnd').checked=!!c.dnd;$('v-col').value=colOf(c);$('v-hd').checked=!!c.hd;
   $('v-hdbox').hidden=!c.hd||TECH;$('v-hdbox').innerHTML=c.hd?`<b>Waiting on your decision.</b> ${esc(c.notes||'')}<div class="acts"><button type="button" class="btn p s" data-hdyes>We’ll do it: VA to call back</button><button type="button" class="btn g s" data-hdno>Not for us: outside area</button></div>`:'';
-  $('v-lead').innerHTML=(lqText(c)?`<div class="ans"><b>Qualifying answers:</b> ${esc(lqText(c))}</div>`:'')+srcStory(c)+(c.photos?.length?`<div class="vph">${c.photos.map(ph=>`<a href="/_blob/${encodeURIComponent(ph.id)}" target="_blank" rel="noopener"><img src="/_blob/${encodeURIComponent(ph.id)}" alt="Photo of the hedge" loading="lazy"></a>`).join('')}</div>`:'');
+  $('v-lead').innerHTML=(lqText(c)?`<div class="ans"><b>Qualifying answers:</b> ${esc(lqText(c))}</div>`:'')+srcStory(c)+(c.web?.meta?`<label class="ans" style="display:flex;align-items:center;gap:10px;margin-top:8px;cursor:pointer"><input type="checkbox" data-nometa style="width:20px;height:20px;flex:none"${c.noMeta?' checked':''}> <span>They asked us not to share their details with Meta</span></label>`:'')+(c.photos?.length?`<div class="vph">${c.photos.map(ph=>`<a href="/_blob/${encodeURIComponent(ph.id)}" target="_blank" rel="noopener"><img src="/_blob/${encodeURIComponent(ph.id)}" alt="Photo of the hedge" loading="lazy"></a>`).join('')}</div>`:'');
   $('v-stage').innerHTML=STAGES.map(x=>`<option value="${x[0]}"${x[0]===stageOf(c)?' selected':''}>${esc(x[1])}</option>`).join('');
   $('v-phone').innerHTML=c.phone?`<button type="button" class="link" data-call="${esc(c.id)}">${esc(c.phone)}</button>`:'No phone number';
   $('v-email').innerHTML=c.email?`<button type="button" class="link" data-conv="${esc(c.id)}" data-chan="email">${esc(c.email)}</button>`:'';
@@ -3451,6 +3477,7 @@ $('v-notes').addEventListener('change',()=>{const c=cById(openC);const n=$('v-no
 $('v-edit').addEventListener('click',()=>{$('d-view').close();contactForm(cById(openC))});
 $('v-col').addEventListener('change',async()=>{await setCol(openC,$('v-col').value);fillView(openC)});
 $('v-hd').addEventListener('change',async()=>{await setHd(openC,$('v-hd').checked,cById(openC)?.notes||'');fillView(openC)});
+$('v-lead').addEventListener('change',async e=>{const c=cById(openC);if(!c||!e.target.matches('[data-nometa]'))return;const n={...c};if(e.target.checked)n.noMeta=true;else delete n.noMeta;await put('contacts',n);alertBar(e.target.checked?c.name+' is left out of what’s sent to Meta':c.name+' can be included again')});
 $('v-hdbox').addEventListener('click',async e=>{const c=cById(openC);if(!c)return;if(e.target.closest('[data-hdyes]')){const n={...c,score:'green',scoreBy:'manual',cbAt:Date.now()};delete n.hd;delete n.hdAt;await put('contacts',n);await put('acts',{type:'note',contactId:c.id,text:'Harry decided: we’ll do it. VA to call back and book',ts:Date.now()});alertBar(c.name+' is back on the Workflow call-back list');fillView(openC)}else if(e.target.closest('[data-hdno]')){const n={...c,score:'red',scoreBy:'manual'};delete n.hd;delete n.hdAt;delete n.cbAt;await put('contacts',n);await put('acts',{type:'note',contactId:c.id,text:'Harry decided: not for us',ts:Date.now()});for(const v of S.bookings.filter(x=>x.contactId===c.id&&x.visit&&activeJ(x)&&x.status!=='done'))await put('bookings',{...v,status:'cancelled'});setStage(c.id,'outside',true);alertBar(c.name+' moved to Outside service area');fillView(openC)}});
 
 /* ---------- texting & calling ---------- */
@@ -4205,6 +4232,7 @@ route();
     db.collection(col).onSnapshot(s=>{S[col]=s.docs.map(d=>({id:d.id,...d.data()}));if(col==='invoices'){S.priv=S.invoices.find(x=>x.id==='_costs')||{};S.invoices=S.invoices.filter(x=>x.id[0]!=='_')}if(first){first=false;ready()}renderSoon()},err=>{clearTimeout(timer);flash('Couldn’t load '+col+': '+(err?.message||err))});
   }
   let f2=true;
+  try{db.collection('metalog').onSnapshot(s=>{METAL=s.docs.map(d=>({id:d.id,...d.data()}));renderSoon()})}catch(e){}
   try{db.doc('settings/mail').onSnapshot(s=>{MAIL=s.exists?(s.data()||{}):{};renderSoon()})}catch(e){}
   db.doc('settings/main').onSnapshot(s=>{if(s.exists)S.settings={gst:true,terms:14,...s.data()};if(f2){f2=false;ready()}if(!document.activeElement?.closest('#f-set'))setFilled=false;renderSoon()},()=>{});
 })();
