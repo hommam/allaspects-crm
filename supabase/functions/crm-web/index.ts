@@ -40,6 +40,14 @@ function webSource(b) {
   const old = clean(b.leadSource, 40), ch = old === 'Meta' ? 'meta' : old === 'Google (SEO)' ? 'google' : 'direct';
   return { source: CH_SOURCE[ch], info: { first: { ch } } };
 }
+/* leads from Facebook or Instagram: the two numbers Meta's own website pixel saved in their browser, so a good lead or a won job
+   can be matched back to the ad later (crm-tick, "results to Meta"). Only kept when they came from Facebook or Instagram. */
+const fbNum = (v) => (/^fb\.\d\.\d{10,13}\.[A-Za-z0-9_.-]{1,500}$/.test(typeof v === 'string' ? v : '') ? v : '');
+function webMeta(b, info) {
+  if (![info.first, info.last].some((v) => v && (v.ch === 'meta' || v.ch === 'meta_ad'))) return {};
+  const m = b.meta && typeof b.meta === 'object' ? b.meta : {}, fbc = fbNum(m.fbc), fbp = fbNum(m.fbp);
+  return { meta: true, ...(fbc ? { fbc } : {}), ...(fbp ? { fbp } : {}) };
+}
 const SOURCE_WORDS = { facebook: 'a Meta ad', social: 'Facebook or Instagram', google: 'Google (SEO)', gads: 'a Google ad', search: 'another search engine', flyers: 'a flyer', other: 'another website' };
 const sourceNote = (w) => SOURCE_WORDS[w.source] ? '. Came from ' + SOURCE_WORDS[w.source] + (w.info.first.ad ? ': "' + w.info.first.ad + '"' : w.source === 'other' && w.info.first.on ? ': ' + w.info.first.on : '') : '';
 
@@ -77,8 +85,8 @@ async function webLead(db, b, now) {
   if (colour === 'red') return { status: 200, body: { ok: true, colour: 'red' } }; // not for us: nothing is saved
   const need = 'Website form: hedge ' + HEIGHTS[h] + ', wants it ' + TIMEFRAMES[t];
   const lq = { height: h, time: t, suburb: clean(b.serviceSuburb, 60) }; /* the same two answers the CRM's own qualifying boxes use */
-  const web = { height: h, timeframe: t, leadSource: clean(b.leadSource, 40) || 'Other', page: clean(b.source, 80), suburb: clean(b.serviceSuburb, 60), at: now };
   const found = webSource(b);
+  const web = { height: h, timeframe: t, leadSource: clean(b.leadSource, 40) || 'Other', page: clean(b.source, 80), suburb: clean(b.serviceSuburb, 60), at: now, ...webMeta(b, found.info) };
   const contacts = await db.all('contacts'), key = phoneKey(phone);
   const old = contacts.find((c) => phoneKey(c.data.phone) === key) || contacts.find((c) => String(c.data.email || '').toLowerCase() === email);
   if (old) {

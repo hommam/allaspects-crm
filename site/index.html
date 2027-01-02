@@ -700,6 +700,12 @@ main #v-settings #f-set input::placeholder,main #v-settings #f-set textarea::pla
         <div class="acts" style="margin-top:12px;justify-content:flex-start;gap:8px;flex-wrap:wrap"><button type="button" class="btn p s" id="xr-connect">Connect to Xero</button><button type="button" class="btn p s" id="xr-save" hidden>Save accounts</button><button type="button" class="btn g s" id="xr-sync" hidden style="color:#17241a;background:#eef3ea;border:1px solid #b9c6b3">Copy to Xero now</button><button type="button" class="btn g s" id="xr-off" hidden style="color:#17241a;background:#eef3ea;border:1px solid #b9c6b3">Disconnect</button></div>
         <p id="xr-msg" style="margin:10px 0 0;font-size:14px;color:#3a463d" hidden></p>
       </div></div>
+      <div id="meta-box" hidden><div class="bar"><h2>Results sent to Meta</h2></div><div class="card sec mlbox" style="padding:14px;color:#17241a;background:#fff">
+        <p id="mt-st" style="margin:0 0 10px;color:#17241a;font-size:14.5px;line-height:1.45"></p>
+        <label for="mt-mode">Mode</label><select id="mt-mode"><option value="off">Off: share nothing</option><option value="test">Practice: show what would be sent, send nothing</option><option value="live">Live: send to Meta</option></select>
+        <div class="acts" style="margin-top:12px;justify-content:flex-start"><button type="button" class="btn p s" id="mt-save">Save</button></div>
+        <div id="mt-list" style="margin-top:12px;color:#17241a"></div>
+      </div></div>
       <div id="phone-box" hidden><div class="bar"><h2>Business phone</h2></div><div class="card sec mlbox" style="padding:14px;color:#17241a;background:#fff">
         <p id="pb-st" style="margin:0 0 10px;color:#17241a;font-size:14.5px;line-height:1.45"></p>
         <label for="pb-num">Business number</label><input id="pb-num" autocomplete="off" inputmode="tel" placeholder="0483 963 448">

@@ -389,6 +389,86 @@ async function sendMail(sb) {
   return { ...out, mode };
 }
 
+/* ---------- results to Meta: tells Meta which Facebook and Instagram leads were good and which became jobs ----------
+   Settings > Results sent to Meta: off, practice (writes down what would be sent, sends nothing) or live.
+   Only people who filled in the website form after it was switched on, and came from Facebook or Instagram. Never anyone
+   moved in from older records, never anyone on Do not disturb, and never anyone who asked to be left out (noMeta).
+   Needs the function secret META_CAPI_TOKEN. Nothing leaves unless this is the live CRM with the key added and live chosen.
+   Meta's own "test events" still count in the ad account, so practice mode never contacts Meta at all. */
+const META_PIXEL = '24892850520304906', META_URL = 'https://graph.facebook.com/v26.0/' + META_PIXEL + '/events', META_LIVE_DB = 'orlrhlsvsnstbabqwsmg';
+const META_HOLD = 30 * 60000, META_MAX_AGE = 6.5 * 864e5; // half an hour to fix a slip; Meta refuses anything over 7 days old
+const fbNum = (v) => (/^fb\.\d\.\d{10,13}\.[A-Za-z0-9_.-]{1,500}$/.test(String(v || '')) ? String(v) : '');
+function metaPhone(p) { let d = String(p || '').replace(/\D/g, '').replace(/^0011/, ''); if (/^0\d{9}$/.test(d)) d = '61' + d.slice(1); else if (/^4\d{8}$/.test(d)) d = '61' + d; d = d.replace(/^610/, '61').replace(/^0+/, ''); return d.length >= 10 && d.length <= 15 ? d : ''; }
+const sha = async (t) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+const metaTotal = (r) => { const it = r && Array.isArray(r.items) && r.items.length ? r.items : r && r.price ? [{ qty: 1, price: r.price }] : []; return Math.round(it.reduce((s, x) => s + (+x.qty || 0) * (+x.price || 0), 0) * 100) / 100; };
+/* what there is to tell Meta right now: one "good" and one "won" at most for each lead */
+function metaFacts(rows, since, now) {
+  const people = new Map(), jobs = new Map(), quotes = new Map(), out = [], add = (m, r) => { const k = r.data && r.data.contactId; if (!people.has(k)) return; const a = m.get(k); if (a) a.push({ id: r.id, ...r.data }); else m.set(k, [{ id: r.id, ...r.data }]); };
+  for (const r of rows) { const c = r.data || {}; if (r.col === 'contacts' && since > 0 && c.created >= since && c.web && c.web.meta === true && c.web.at >= since && !c.imported && !c.dnd && !c.noMeta && !['lost', 'outside'].includes(c.stage)) people.set(r.id, c); }
+  if (!people.size) return out;
+  for (const r of rows) { if (r.col === 'bookings') add(jobs, r); else if (r.col === 'quotes') add(quotes, r); }
+  for (const [cid, c] of people) {
+    const live = (jobs.get(cid) || []).filter((b) => !b.visit && !b.planId && b.status !== 'cancelled' && b.status !== 'noshow').sort((a, b) => (a.created || 0) - (b.created || 0));
+    const yes = (quotes.get(cid) || []).filter((q) => q.status === 'approved' || (q.status === 'converted' && live.length)).sort((a, b) => (b.approvedAt || b.sentAt || b.created || 0) - (a.approvedAt || a.sentAt || a.created || 0));
+    const won = live.length > 0 || yes.length > 0;
+    if (c.score === 'green') out.push({ id: cid + '_good', kind: 'good', cid, c, at: c.scoreBy === 'web' ? c.web.at : 0 });
+    if (won) {
+      const q = (live[0] && yes.find((x) => x.id === live[0].quoteId)) || yes[0], times = [live[0] && live[0].created, q && q.approvedAt].filter((t) => t >= c.web.at && t <= now);
+      out.push({ id: cid + '_won', kind: 'won', cid, c, at: times.length ? Math.min(...times) : 0, value: metaTotal(q) || Math.round(live.reduce((s, b) => s + metaTotal(b), 0) * 100) / 100 });
+    }
+  }
+  return out;
+}
+async function metaEvent(f, at) {
+  const em = cleanAddr(f.c.email).toLowerCase(), ph = metaPhone(f.c.phone), w = f.c.web, fbc = fbNum(w.fbc), fbp = fbNum(w.fbp), u = {}, shared = [];
+  if (em) { u.em = [await sha(em)]; shared.push('email'); } if (ph) { u.ph = [await sha(ph)]; shared.push('mobile'); } if (fbc) { u.fbc = fbc; shared.push('click'); } if (fbp) { u.fbp = fbp; shared.push('browser'); }
+  const e = { event_name: f.kind === 'won' ? 'Purchase' : 'QualifiedLead', event_time: Math.floor(at / 1000), event_id: 'crm-' + f.id, action_source: f.kind === 'won' ? 'other' : 'system_generated', user_data: u, original_event_data: { event_name: 'Lead', event_time: Math.floor(w.at / 1000) } };
+  if (f.kind === 'won') e.custom_data = { currency: 'AUD', value: f.value };
+  return { e, shared };
+}
+async function metaPost(token, e) {
+  const safe = (t) => String(t || '').split(token).join('(key)').slice(0, 220);
+  try {
+    const r = await fetch(META_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: [e], access_token: token }) });
+    let j = {}; try { j = await r.json(); } catch (_e) { /* no body */ }
+    if (r.ok && +j.events_received === 1) return { ok: true };
+    return { ok: false, error: safe((j.error && (j.error.error_user_msg || j.error.message)) || 'Meta replied ' + r.status) };
+  } catch (x) { return { ok: false, error: 'could not reach Meta: ' + safe((x && x.message) || x) }; }
+}
+async function sendMeta(sb, rows, now = Date.now()) {
+  const doc = (col, id) => { const r = rows.find((x) => x.col === col && x.id === id); return (r && r.data) || null; };
+  const cfg = doc('settings', 'meta') || {}, mode = cfg.mode === 'live' || cfg.mode === 'test' ? cfg.mode : 'off';
+  const out = { mode, sent: 0, practice: 0, waiting: 0, failed: 0 };
+  if (mode === 'off') return out;
+  const real = mode === 'live' && String(Deno.env.get('SUPABASE_URL') || '').includes(META_LIVE_DB), token = Deno.env.get('META_CAPI_TOKEN') || '';
+  const log = new Map(rows.filter((r) => r.col === 'metalog').map((r) => [r.id, r.data || {}])), facts = metaFacts(rows, +cfg.since || 0, now), have = new Set(facts.map((f) => f.id));
+  let problem = '';
+  if (real && !token) problem = 'The Meta key (META_CAPI_TOKEN) has not been added to the server yet, so nothing is being sent.';
+  // it stopped being true before it went (the job was cancelled, the lead was marked not a fit): drop it
+  for (const [id, l] of log) if ((l.status === 'hold' || l.status === 'retry') && !have.has(id)) await sb.from('docs').delete().eq('col', 'metalog').eq('id', id);
+  const open = facts.filter((f) => { const l = log.get(f.id); return !l || l.status === 'hold' || l.status === 'retry'; });
+  for (const f of open.slice(0, 200)) {
+    const l = log.get(f.id);
+    const at = (l && l.at) || f.at || now, seen = (l && l.seen) || now, base = { contactId: f.cid, kind: f.kind, at, seen, ...(f.kind === 'won' ? { value: f.value } : {}) };
+    const save = (x) => putDoc(sb, 'metalog', f.id, { ...base, ...x });
+    if (now - at > META_MAX_AGE) { out.failed++; await save({ status: 'skipped', done: now, why: f.kind === 'won' && !(f.value > 0) ? 'no price was saved on the job' : 'too old for Meta to accept' + (l && l.why ? ' (' + l.why + ')' : '') }); continue; }
+    const noPrice = f.kind === 'won' && !(f.value > 0);
+    if (!l || now - seen < META_HOLD || noPrice) { out.waiting++; const why = noPrice ? 'waiting for a price on the job' : ''; if (!l || (l.why || '') !== why || l.value !== base.value) await save({ status: 'hold', ...(why ? { why } : {}) }); continue; }
+    if (l.status === 'retry' && now < (l.next || 0)) { out.waiting++; continue; }
+    const { e, shared } = await metaEvent(f, at);
+    if (!shared.length) { out.failed++; await save({ status: 'skipped', done: now, why: 'no email or mobile to match' }); continue; }
+    if (!real) { out.practice++; await save({ status: 'practice', done: now, shared }); continue; }
+    if (!token) { out.waiting++; continue; }
+    const r = await metaPost(token, e), tries = (l.tries || 0) + 1;
+    if (r.ok) { out.sent++; await save({ status: 'sent', done: now, shared }); }
+    else { out.failed++; problem = r.error; await save({ status: 'retry', tries, next: now + Math.min(6 * 3600e3, 5 * 60000 * 2 ** Math.min(tries - 1, 7)), why: r.error }); }
+  }
+  const st = doc('settings', 'metastat') || {};
+  if (problem) { if (problem !== st.lastError) await putDoc(sb, 'settings', 'metastat', { lastError: problem, lastErrorAt: now }); }
+  else if (st.lastError && (out.sent || (token && /META_CAPI_TOKEN/.test(st.lastError)))) await putDoc(sb, 'settings', 'metastat', { okAt: now });
+  return out;
+}
+
 async function tick(sb) {
   const stamp = async (o) => { try { await sb.from('docs').upsert({ col: 'settings', id: 'server', data: o, updated_at: new Date().toISOString() }, { onConflict: 'col,id' }); } catch (_e) { /* status only */ } };
   const started = Date.now();
@@ -416,7 +496,7 @@ async function tick(sb) {
     });
     const out = { ok: true, at: Date.now(), ms: Date.now() - started, rows: res.rows, saved: res.saved, removed: res.removed, byCol: res.byCol, errors: res.errors.slice(0, 10), logs };
     await stamp({ ...out, running: 0, lastError: res.errors.length ? prev.lastError || null : null, lastErrorAt: prev.lastErrorAt || 0 });
-    return { status: 200, body: out };
+    return { status: 200, body: out, rows };
   } catch (e) {
     const msg = String((e && e.message) || e).slice(0, 300);
     await stamp({ ...prev, running: 0, ok: false, lastError: msg, lastErrorAt: Date.now() });
@@ -492,5 +572,7 @@ Deno.serve(async (req) => {
   try { const xs = await getDoc(sb, 'settings', 'xero'); if (xs && xs.connected && !xs.needsReconnect && only !== 'send') { const r = await fetch((Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '') + '/functions/v1/crm-xero', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crm-key': want }, body: JSON.stringify({ action: 'tick' }) }); xero = r.status; } } catch (_e) { xero = 'failed'; }
   let phone = null; /* texts written in the CRM go out through the business number */
   try { const ps = await getDoc(sb, 'settings', 'phone'); if (ps && ps.on) { const r = await fetch((Deno.env.get('SUPABASE_URL') || '').replace(/\/+$/, '') + '/functions/v1/crm-phone', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-crm-key': want }, body: JSON.stringify({ action: 'tick' }) }); phone = r.status; } } catch (_e) { phone = 'failed'; }
-  return json({ ...t.body, mail, backup, xero }, t.status);
+  let meta = null; // good leads and won jobs, told to Meta
+  if (t.rows) { try { meta = await sendMeta(sb, t.rows); } catch (e) { meta = { error: String((e && e.message) || e).slice(0, 200) }; } }
+  return json({ ...t.body, mail, backup, xero, meta }, t.status);
 });
